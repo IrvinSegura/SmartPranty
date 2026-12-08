@@ -1,0 +1,132 @@
+[
+  {
+    "title": "Tinga de pollo",
+    "prep_minutes": 35, "servings": 4, "tags": ["económico"],
+    "ingredients": [
+      ["pechuga de pollo", 0.5, "kg"], ["jitomate", 0.5, "kg"], ["cebolla", 1, "pieza"],
+      ["chile jalapeño", 50, "g", true], ["ajo", 1, "pieza"], ["tortilla de maíz", 0.5, "kg", true], ["crema", 100, "ml", true]
+    ],
+    "steps": ["Cuece y deshebra el pollo.", "Licúa el jitomate con ajo.", "Acitrona la cebolla en rodajas, agrega la salsa y el pollo.", "Sirve en tostadas o tortillas con crema."]
+  },
+  {
+    "title": "Pollo con espinacas a la crema",
+    "prep_minutes": 20, "servings": 2, "tags": ["rápido", "sin gluten"],
+    "ingredients": [
+      ["pechuga de pollo", 0.4, "kg"], ["espinaca", 1, "manojo"], ["crema", 200, "ml"], ["ajo", 1, "pieza"], ["sal", 1, "g"]
+    ],
+    "steps": ["Corta el pollo en tiras y dóralo.", "Agrega ajo picado y las espinacas.", "Incorpora la crema y cocina 5 minutos."]
+  },
+  {
+    "title": "Huevos a la mexicana",
+    "prep_minutes": 10, "servings": 2, "tags": ["rápido", "vegetariano", "sin gluten", "económico"],
+    "ingredients": [
+      ["huevo", 4, "pieza"], ["jitomate", 0.2, "kg"], ["cebolla", 0.5, "pieza"], ["chile serrano", 20, "g"], ["aceite", 10, "ml"]
+    ],
+    "steps": ["Pica jitomate, cebolla y chile.", "Sofríe la verdura.", "Agrega los huevos y revuelve hasta que cuajen."]
+  },
+  {
+    "title": "Chilaquiles verdes",
+    "prep_minutes": 25, "servings": 2, "tags": ["vegetariano"],
+    "ingredients": [
+      ["tortilla de maíz", 0.3, "kg"], ["tomate verde", 0.4, "kg"], ["chile serrano", 20, "g"], ["cebolla", 0.5, "pieza"],
+      ["crema", 100, "ml"], ["queso fresco", 0.1, "kg"], ["huevo", 2, "pieza", true]
+    ],
+    "steps": ["Corta y fríe las tortillas.", "Cuece y licúa tomate, chile y cebolla.", "Baña los totopos con la salsa.", "Sirve con crema y queso."]
+  },
+  {
+    "title": "Calabacitas a la mexicana",
+    "prep_minutes": 20, "servings": 3, "tags": ["vegetariano", "sin gluten", "económico"],
+    "ingredients": [
+      ["calabacita", 0.5, "kg"], ["jitomate", 0.2, "kg"], ["cebolla", 0.5, "pieza"], ["queso fresco", 0.1, "kg", true], ["ajo", 1, "pieza"]
+    ],
+    "steps": ["Pica la verdura.", "Sofríe cebolla y ajo, agrega jitomate.", "Añade calabacita y cocina tapado 10 minutos.", "Sirve con queso desmoronado."]
+  },
+  {
+    "title": "Picadillo",
+    "prep_minutes": 30, "servings": 4, "tags": ["sin gluten", "económico"],
+    "ingredients": [
+      ["carne molida de res", 0.5, "kg"], ["papa", 0.3, "kg"], ["zanahoria", 0.2, "kg"], ["jitomate", 0.3, "kg"], ["cebolla", 0.5, "pieza"], ["ajo", 1, "pieza"]
+    ],
+    "steps": ["Dora la carne con cebolla y ajo.", "Agrega jitomate licuado.", "Añade papa y zanahoria en cubos y cocina hasta que estén suaves."]
+  },
+  {
+    "title": "Sopa de fideo",
+    "prep_minutes": 20, "servings": 4, "tags": ["vegetariano", "económico"],
+    "ingredients": [
+      ["pasta para sopa", 1, "paquete"], ["jitomate", 0.3, "kg"], ["cebolla", 0.25, "pieza"], ["ajo", 1, "pieza"], ["consomé de pollo", 1, "frasco"], ["aceite", 20, "ml"]
+    ],
+    "steps": ["Dora el fideo en aceite.", "Licúa jitomate, cebolla y ajo y agrégalo.", "Añade agua y consomé; hierve 10 minutos."]
+  },
+  {
+    "title": "Quesadillas de rajas con queso",
+    "prep_minutes": 15, "servings": 2, "tags": ["rápido", "vegetariano"],
+    "ingredients": [
+      ["tortilla de maíz", 0.25, "kg"], ["queso oaxaca", 0.2, "kg"], ["chile poblano", 2, "pieza"], ["cebolla", 0.5, "pieza", true]
+    ],
+    "steps": ["Asa y pela los poblanos, córtalos en rajas.", "Rellena las tortillas con queso y rajas.", "Calienta en comal hasta que el queso se derrita."]
+  },
+  {
+    "title": "Guacamole",
+    "prep_minutes": 10, "servings": 4, "tags": ["rápido", "vegetariano", "sin gluten"],
+    "ingredients": [
+      ["aguacate", 3, "pieza"], ["jitomate", 0.1, "kg"], ["cebolla", 0.25, "pieza"], ["cilantro", 1, "manojo"], ["limón", 0.05, "kg"], ["chile serrano", 10, "g", true]
+    ],
+    "steps": ["Machaca el aguacate.", "Pica jitomate, cebolla, cilantro y chile.", "Mezcla todo con jugo de limón y sal."]
+  },
+  {
+    "title": "Huevos con chorizo",
+    "prep_minutes": 15, "servings": 2, "tags": ["rápido", "sin gluten"],
+    "ingredients": [["huevo", 4, "pieza"], ["chorizo", 1, "paquete"], ["tortilla de maíz", 0.25, "kg", true]],
+    "steps": ["Dora el chorizo sin aceite.", "Agrega los huevos y revuelve hasta que cuajen.", "Sirve con tortillas calientes."]
+  },
+  {
+    "title": "Papas con chorizo",
+    "prep_minutes": 25, "servings": 3, "tags": ["sin gluten", "económico"],
+    "ingredients": [["papa", 0.5, "kg"], ["chorizo", 1, "paquete"], ["cebolla", 0.5, "pieza"], ["tortilla de maíz", 0.25, "kg", true]],
+    "steps": ["Cuece las papas en cubos.", "Dora el chorizo con la cebolla.", "Agrega las papas y fríe hasta que doren."]
+  },
+  {
+    "title": "Bistec a la mexicana",
+    "prep_minutes": 25, "servings": 3, "tags": ["sin gluten"],
+    "ingredients": [
+      ["bistec de res", 0.5, "kg"], ["jitomate", 0.3, "kg"], ["cebolla", 0.5, "pieza"], ["chile serrano", 20, "g"], ["ajo", 1, "pieza"]
+    ],
+    "steps": ["Corta el bistec en tiras y dóralo.", "Agrega cebolla, ajo y chile picados.", "Añade el jitomate y cocina 10 minutos."]
+  },
+  {
+    "title": "Arroz rojo",
+    "prep_minutes": 30, "servings": 4, "tags": ["vegetariano", "sin gluten", "económico"],
+    "ingredients": [
+      ["arroz", 0.25, "kg"], ["jitomate", 0.2, "kg"], ["cebolla", 0.25, "pieza"], ["ajo", 1, "pieza"],
+      ["consomé de pollo", 1, "frasco"], ["zanahoria", 0.1, "kg", true], ["aceite", 20, "ml"]
+    ],
+    "steps": ["Fríe el arroz hasta que esté dorado.", "Licúa jitomate, cebolla y ajo y agrégalo.", "Añade agua, consomé y zanahoria; cocina tapado 20 minutos."]
+  },
+  {
+    "title": "Frijoles de la olla",
+    "prep_minutes": 90, "servings": 6, "tags": ["vegetariano", "sin gluten", "económico"],
+    "ingredients": [["frijol", 0.5, "kg"], ["cebolla", 0.5, "pieza"], ["ajo", 1, "pieza"], ["sal", 5, "g"]],
+    "steps": ["Limpia y remoja los frijoles.", "Cuécelos con cebolla y ajo hasta que estén suaves.", "Sala al final."]
+  },
+  {
+    "title": "Molletes",
+    "prep_minutes": 15, "servings": 2, "tags": ["rápido", "vegetariano"],
+    "ingredients": [
+      ["bolillo", 2, "pieza"], ["frijol", 0.2, "kg"], ["queso oaxaca", 0.15, "kg"],
+      ["jitomate", 0.1, "kg", true], ["cebolla", 0.25, "pieza", true], ["cilantro", 1, "manojo", true]
+    ],
+    "steps": ["Parte los bolillos y úntales frijoles.", "Cubre con queso y gratina.", "Sirve con pico de gallo."]
+  },
+  {
+    "title": "Sincronizadas de jamón",
+    "prep_minutes": 10, "servings": 2, "tags": ["rápido"],
+    "ingredients": [["tortilla de maíz", 0.25, "kg"], ["jamón", 1, "paquete"], ["queso oaxaca", 0.15, "kg"], ["aguacate", 1, "pieza", true]],
+    "steps": ["Arma tortilla, jamón, queso y tortilla.", "Calienta en comal por ambos lados.", "Sirve con aguacate."]
+  },
+  {
+    "title": "Plátanos fritos con crema",
+    "prep_minutes": 15, "servings": 3, "tags": ["rápido", "vegetariano", "sin gluten"],
+    "ingredients": [["plátano", 0.5, "kg"], ["crema", 100, "ml"], ["aceite", 20, "ml"]],
+    "steps": ["Corta los plátanos en rebanadas.", "Fríelos hasta que doren.", "Sirve con crema."]
+  }
+]
