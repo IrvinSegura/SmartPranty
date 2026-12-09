@@ -1,0 +1,19 @@
+# Caddy gets and renews the HTTPS certificate for API_DOMAIN by itself
+# (the domain's DNS must point at this server and ports 80/443 must be open).
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Ticket photos are the largest requests.
+	request_body {
+		max_size 15MB
+	}
+
+	reverse_proxy api:8000
+}
