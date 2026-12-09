@@ -17,3 +17,6 @@ Thumbs.db
 *.egg-info/
 .ruff_cache/
 .mypy_cache/
+
+# Claude Code local settings
+.claude/
