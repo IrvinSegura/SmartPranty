@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Smart Pantry (todo)" type="CompoundRunConfigurationType">
+    <toRun name="Backend (API)" type="PythonConfigurationType" />
+    <toRun name="Mobile (Expo)" type="ShConfigurationType" />
+    <method v="2" />
+  </configuration>
+</component>
