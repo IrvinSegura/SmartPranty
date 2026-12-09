@@ -1,247 +1,395 @@
+<div align="center">
+
 # Smart Pantry
 
-Kitchen and pantry assistant for Mexican households. It answers three everyday questions:
-**what do I have at home, what is about to expire, and what can I cook today with it.**
+**La despensa de tu casa en el teléfono: qué tienes, qué está por caducar y qué puedes cocinar hoy con eso.**
 
-## Stack
+App para hogares mexicanos que se comparte con toda la familia. Capturas la compra con una foto del ticket, dictando o
+escaneando códigos de barras; la app calcula cuándo caduca cada cosa según dónde la guardas, te avisa a tiempo y te
+propone recetas y un menú de la semana que usan primero lo que está por echarse a perder.
 
-| Layer | Technology | Why |
-|---|---|---|
-| Mobile app | **Expo + React Native + TypeScript** (Expo Router) | One codebase for Android and iOS; camera, notifications and barcode support built in |
-| Backend API | **Python 3.12+ + FastAPI** | Best ecosystem for the AI part (receipt and voice parsing); fast to build; auto docs at `/docs` |
-| Database | **PostgreSQL 17** + SQLAlchemy 2 + Alembic | Relational data (household → pantry → recipes); versioned migrations |
-| AI | **Claude API** (`anthropic` SDK, structured outputs) | Turns dictation and receipt photos into structured pantry lines |
-| Local infra | Docker Compose | Postgres with one command |
-| Production | Docker image + Compose with **Caddy** (automatic HTTPS) · **EAS Build** for Android · GitHub Actions CI | One server runs everything; the app is built in the cloud |
+[![CI](https://github.com/IrvinSegura/SmartPranty/actions/workflows/ci.yml/badge.svg)](https://github.com/IrvinSegura/SmartPranty/actions/workflows/ci.yml)
+![Expo 58](https://img.shields.io/badge/Expo-58-000020?logo=expo&logoColor=white)
+![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
+![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API%20REST-009688?logo=fastapi&logoColor=white)
+![SQLAlchemy 2 + Alembic](https://img.shields.io/badge/SQLAlchemy%202-Alembic-D71F00?logo=sqlalchemy&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Claude](https://img.shields.io/badge/Claude-API-D97757?logo=anthropic&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose%20%2B%20Caddy-2496ED?logo=docker&logoColor=white)
 
-## Architecture: modular monolith (not microservices)
+[La app en imágenes](#la-app-en-imágenes) ·
+[Funcionalidades](#funcionalidades) ·
+[Inicio rápido](#inicio-rápido) ·
+[Arquitectura](#arquitectura) ·
+[Seguridad](#seguridad) ·
+[Pruebas](#pruebas) ·
+[Despliegue](#despliegue)
 
-One backend, split into modules with clear boundaries. Microservices would add deployment, networking
-and data-consistency cost with no benefit at MVP scale. If one module later needs to scale on its own
-(most likely `capture`, because of AI/OCR load), it can be extracted because it only talks to the others
-through their services.
+<br>
 
-```
-smart-pantry/
-├── docker-compose.yml          # Postgres on 127.0.0.1:5433 (development)
-├── deploy/                     # production: compose (Postgres + API + Caddy), Caddyfile, .env.example
-├── .github/workflows/ci.yml    # tests, migrations, types, lint, image build
-├── backend/
-│   ├── Dockerfile              # production image (runs migrations + seed on start)
-│   ├── app/
-│   │   ├── main.py             # FastAPI app, routers, CORS
-│   │   ├── core/               # settings, DB engine/session
-│   │   ├── modules/
-│   │   │   ├── households/     # shared household (family, couple, roommates)
-│   │   │   ├── catalog/        # canonical ingredients, synonyms, shelf life per location
-│   │   │   ├── pantry/         # inventory, expiry rules, used/discarded, daily digest
-│   │   │   ├── capture/        # text/voice/receipt → reviewable drafts (Claude)
-│   │   │   ├── barcodes/       # scanned EAN/UPC → draft (household memory, then Open Food Facts)
-│   │   │   ├── recipes/        # curated recipes + "rescue" ranking
-│   │   │   ├── shopping/       # shopping list, from-recipe, checkout → pantry
-│   │   │   ├── activity/       # household history: who added, used or bought what
-│   │   │   └── planner/        # weekly menu that uses what expires first
-│   │   └── seed/               # catalog.json, recipes.json, idempotent loader
-│   ├── migrations/             # Alembic
-│   └── tests/
-└── mobile/
-    ├── eas.json                # Android builds: preview (APK) and production (store)
-    └── src/
-        ├── app/                # 5 tabs: index (pantry), capture, recipes, shopping, household
-        ├── components/         # UI kit, tabs (side rail on wide screens), meal plan, activity feed
-        ├── hooks/use-layout.ts # breakpoints: 1–3 columns depending on the window width
-        └── lib/                # API client, types, session (token in SecureStore), offline cache + outbox
-```
+<img src="docs/screenshots/pantry.png" alt="La despensa de Casa López: 18 productos, 5 requieren atención, la tarjeta 'Este mes rescataste $220' y la espinaca que caduca hoy" width="260">
+&nbsp;&nbsp;
+<img src="docs/screenshots/recipes.png" alt="¿Qué cocino hoy?: guacamole como mejor opción porque rescata el aguacate y el jitomate, y sincronizadas con el ingrediente que falta" width="260">
+&nbsp;&nbsp;
+<img src="docs/screenshots/meal-plan.png" alt="Menú de la semana armado con lo que está por caducar, con el botón para agregar los faltantes a la lista" width="260">
 
-## Getting started
+<sub>La despensa, las recetas que rescatan lo que está por caducar y el menú de la semana de un hogar de demostración.</sub>
 
-### One click (PyCharm)
+</div>
 
-Shared run configurations live in `.run/`. Pick **Smart Pantry (todo)** in the run selector and press ▶:
-it prepares the database (`scripts/dev-setup.ps1`: `.env`, Postgres, migrations, seed), starts the API
-on port 8000 and opens the Expo dev server in a terminal tab (press `a` for the Android emulator).
-**Backend tests** runs pytest. Use 🐞 on **Backend (API)** to debug the API.
+---
 
-### Manual
+## Tabla de contenido
 
-#### 1. Database
+- [Resumen](#resumen)
+- [La app en imágenes](#la-app-en-imágenes)
+- [Funcionalidades](#funcionalidades)
+  - [Despensa y caducidad](#despensa-y-caducidad)
+  - [Captura de la compra](#captura-de-la-compra)
+  - [Recetas y menú de la semana](#recetas-y-menú-de-la-semana)
+  - [Lista de compras](#lista-de-compras)
+  - [Hogar compartido](#hogar-compartido)
+  - [Sin conexión](#sin-conexión)
+- [Stack tecnológico](#stack-tecnológico)
+- [Inicio rápido](#inicio-rápido)
+- [Arquitectura](#arquitectura)
+- [Decisiones técnicas](#decisiones-técnicas)
+- [Seguridad](#seguridad)
+- [API](#api)
+- [Pruebas](#pruebas)
+- [Despliegue](#despliegue)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Roadmap](#roadmap)
+
+## Resumen
+
+| | |
+|---|---|
+| **Problema** | En casa se compra de más, nadie recuerda qué hay en el refri y la comida se echa a perder antes de usarse. Las apps de inventario piden capturar todo a mano y nadie lo sostiene más de una semana. |
+| **Solución** | Capturar la compra en segundos (foto del ticket, voz o código de barras), estimar la caducidad de cada cosa según dónde se guarda y responder todos los días tres preguntas: **qué tengo, qué está por caducar y qué puedo cocinar hoy con eso**. |
+| **Para quién** | Familias, parejas y roomies que comparten la cocina: todos ven la misma despensa, la misma lista y el mismo menú, y saben quién agregó o usó qué. |
+| **Cómo se usa** | App móvil para Android y iOS con Expo, que también corre en el navegador con un diseño para pantallas anchas. El backend es una API en FastAPI con PostgreSQL, y la captura con IA usa la API de Claude. |
+
+> [!NOTE]
+> Las capturas usan datos de demostración: un hogar ficticio ("Casa López") con dos personas inventadas. Los
+> productos, caducidades, recetas, ahorro y actividad sí son reales: salen de la API corriendo sobre esos datos.
+
+## La app en imágenes
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/pantry.png" alt="Despensa: filtros por refrigerador, congelador y alacena, ahorro del mes y los productos que requieren atención primero"></td>
+    <td width="33%"><img src="docs/screenshots/capture.png" alt="Agregar: foto del ticket con IA, escanear códigos de barras, subir imagen del ticket y dictar o escribir"></td>
+    <td width="33%"><img src="docs/screenshots/recipes.png" alt="Qué cocino hoy: recetas ordenadas por lo que rescatan, cuántos ingredientes tienes y qué te falta"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Despensa</b>: lo que caduca primero, arriba</td>
+    <td align="center"><b>Agregar</b>: ticket, código de barras o voz</td>
+    <td align="center"><b>¿Qué cocino hoy?</b> con lo que está por caducar</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/meal-plan.png" alt="Menú de la semana: un día por receta, los ingredientes que rescata y los que faltan, con opción de cambiar la receta"></td>
+    <td width="33%"><img src="docs/screenshots/shopping.png" alt="Compras: artículos por comprar, uno agregado desde una receta, y la leche ya en el carrito"></td>
+    <td width="33%"><img src="docs/screenshots/activity.png" alt="Actividad del hogar: quién agregó, usó, desechó o marcó qué"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Menú de la semana</b>: sin repetir y sin contar dos veces</td>
+    <td align="center"><b>Compras</b>: compartida y con su origen</td>
+    <td align="center"><b>Actividad</b>: quién hizo qué en casa</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Más capturas</b>: versión web en pantalla ancha, hogar y modo oscuro</summary>
+
+<br>
+
+<img src="docs/screenshots/desktop-pantry.png" alt="La despensa en el navegador: menú lateral y productos en tres columnas">
+
+<sub><b>En la computadora</b>: desde 900 px las pestañas se vuelven un menú lateral y las listas usan 2 o 3 columnas.</sub>
+
+<img src="docs/screenshots/desktop-recipes.png" alt="Las recetas sugeridas en el navegador, en tres columnas">
+
+<sub><b>Recetas en pantalla ancha</b>: cada tarjeta dice qué rescata, qué falta y agrega los faltantes a la lista con un clic.</sub>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/household.png" alt="Hogar: invitar a la familia con un código, miembros con su rol y la cuenta" width="300"></td>
+    <td width="50%" align="center"><img src="docs/screenshots/pantry-dark.png" alt="La despensa en modo oscuro" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Hogar</b>: códigos de invitación y miembros</td>
+    <td align="center"><b>Modo oscuro</b>: sigue el tema del dispositivo</td>
+  </tr>
+</table>
+
+</details>
+
+## Funcionalidades
+
+### Despensa y caducidad
+
+- **La caducidad se estima según dónde se guarda.** Cada ingrediente del catálogo tiene días de vida en refrigerador, congelador y alacena; mover el pollo del refri al congelador recalcula su fecha.
+- **Lo urgente primero.** La despensa separa lo que "requiere atención" (caduca hoy o en los próximos días) de lo que está en buen estado, con filtros por lugar y contadores de caducados, por caducar y frescos.
+- **Usar o tirar, con un toque.** Marcar algo como usado o desechado alimenta las estadísticas del mes.
+- **"Este mes rescataste $220".** Lo que se usa con 3 días o menos de vida (o ya caducado) cuenta como rescatado y lo que se tira como desperdiciado, valuado con un precio de referencia por unidad.
+- **Cantidades realistas.** Lo contable va por piezas; lo demás puede ir por nivel (lleno, a la mitad, poco), porque nadie pesa el queso.
+- **Un recordatorio al día, no un aviso por producto.** La app programa notificaciones locales para los próximos 7 días, solo los días que hay algo por caducar, a la hora que elijas. Al tocarla se abren las recetas.
+
+### Captura de la compra
+
+- **Foto del ticket con IA.** Claude lee el ticket (incluidas las abreviaturas del súper) y devuelve borradores con producto, cantidad y unidad.
+- **Dictar o escribir.** "Compré un kilo de jitomate, dos litros de leche y bolillos": el reconocimiento de voz corre en el teléfono en español de México, y solo el texto llega al servidor.
+- **Códigos de barras uno tras otro.** El escáner continuo usa primero la memoria del hogar y luego Open Food Facts; un código desconocido se pregunta una sola vez.
+- **Nada se guarda sin revisar.** Todo lo capturado llega a una pantalla de revisión rápida donde se ajusta el lugar y la caducidad antes de guardar.
+
+### Recetas y menú de la semana
+
+- **¿Qué cocino hoy?** Recetas mexicanas curadas, ordenadas por cuánto rescatan de lo que caduca en 0 a 3 días, cuántos ingredientes faltan (máximo 2) y qué tan rápidas son. Sal, aceite y ajo se dan por hechos.
+- **Menú de 7 días que simula la despensa.** Cada día elige la receta que rescata más de lo que caduca para ese día y descuenta lo que usó (con conversión de unidades), así el día siguiente no cuenta dos veces la misma comida. No repite recetas en 3 días y se puede cambiar la receta de cualquier día.
+- **Faltantes a la lista.** Un botón agrega solo lo que falta y no está ya en la lista de compras.
+
+### Lista de compras
+
+- **Compartida por todo el hogar**, con el origen de cada artículo (manual, básico, receta o menú).
+- **Marcar conforme se toma** y, al terminar, pasar lo comprado a la despensa con su caducidad calculada.
+- **Aviso cuando alguien más la cambia.** Una tarea en segundo plano revisa cada ~15 minutos y notifica cuando otra persona agregó algo a la lista.
+
+### Hogar compartido
+
+- **Cuentas con correo y contraseña** y uno o varios hogares por persona.
+- **Invitaciones con código corto** (`K7PQ-9XMA`) que se comparte por chat; vale para toda la familia durante 72 horas.
+- **Historial del hogar**: quién agregó, usó, desechó, compró o armó el menú, con un contador de pendientes por ver en la pestaña Hogar.
+
+### Sin conexión
+
+- **Leer desde caché, escribir a una bandeja de salida.** La despensa y la lista se guardan en el dispositivo y se muestran con un aviso "Sin conexión". Los cambios se envían en orden al volver la señal y el servidor siempre gana si algo cambió mientras tanto.
+- **La sesión también se guarda**, así la app abre con la cuenta iniciada aunque no haya internet.
+
+## Stack tecnológico
+
+| Capa | Tecnología |
+| --- | --- |
+| App móvil y web | Expo 58, React Native 0.88, React 19, TypeScript 6, Expo Router |
+| Funciones nativas | expo-camera (códigos de barras), expo-speech-recognition (dictado), expo-notifications, expo-background-task, expo-secure-store |
+| API | Python 3.12+, FastAPI, Pydantic |
+| Datos | PostgreSQL 17, SQLAlchemy 2, Alembic |
+| IA | API de Claude (`anthropic` SDK, salidas estructuradas) para tickets y texto dictado |
+| Productos | Open Food Facts para códigos de barras |
+| Despliegue | Docker Compose con Caddy (HTTPS automático) y EAS Build para Android |
+| Calidad | pytest, `tsc`, ESLint, `alembic check` y GitHub Actions |
+
+## Inicio rápido
+
+### Un clic (PyCharm)
+
+Las configuraciones de ejecución compartidas están en `.run/`. Elige **Smart Pantry (todo)** y presiona ▶: prepara la
+base de datos (`scripts/dev-setup.ps1`: `.env`, Postgres, migraciones y datos semilla), levanta la API en el puerto
+8000 y abre el servidor de Expo en una terminal (presiona `a` para el emulador de Android). **Backend tests** corre
+pytest y 🐞 en **Backend (API)** depura la API.
+
+### Paso a paso
+
+**1. Base de datos**
 
 ```bash
-docker compose up -d
+docker compose up -d                # PostgreSQL en 127.0.0.1:5433
 ```
 
-#### 2. Backend
+**2. API**
 
 ```bash
 cd backend
 python -m venv .venv
-.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+.venv\Scripts\activate              # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-copy .env.example .env            # then set ANTHROPIC_API_KEY
+copy .env.example .env              # cp en macOS/Linux; pon ANTHROPIC_API_KEY para la captura con IA
 alembic upgrade head
-python -m app.seed.load
+python -m app.seed.load             # catálogo de ingredientes y recetas
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Open http://127.0.0.1:8000/docs to try every endpoint.
+Abre http://127.0.0.1:8000/docs para probar cada endpoint.
 
-```bash
-pytest                            # unit + API flow tests (SQLite in memory, fake Claude client)
-```
-
-#### 3. Mobile
+**3. App**
 
 ```bash
 cd mobile
 npm install
-copy .env.example .env            # EXPO_PUBLIC_API_URL
-npm run android                   # or scan the QR code with Expo Go
+copy .env.example .env              # EXPO_PUBLIC_API_URL
+npm run android                     # o escanea el código QR con Expo Go
+npm run web                         # la misma app en el navegador
 ```
 
-Voice dictation uses the phone's speech recognizer (`expo-speech-recognition`), a native module that Expo Go does not
-include. In Expo Go the app falls back to the keyboard's microphone. To dictate in the app, make a development build once
-(and again after adding a native module): `npx expo run:android` (Android Studio SDK) or
-`npx eas-cli@latest build --profile development`. On web it uses the browser's Web Speech API (Chrome, Safari).
+El dictado usa el reconocedor de voz del teléfono (`expo-speech-recognition`), un módulo nativo que Expo Go no
+incluye; ahí la app usa el micrófono del teclado. Para dictar dentro de la app, haz un development build una vez:
+`npx expo run:android` o `npx eas-cli@latest build --profile development`. En web usa la Web Speech API del navegador.
 
-## Deploying
+## Arquitectura
 
-### API (one server with Docker)
+**Monolito modular, no microservicios.** Un solo backend dividido en módulos con límites claros: los microservicios
+agregarían costo de despliegue, red y consistencia de datos sin ningún beneficio a esta escala. Si un módulo necesita
+escalar por su cuenta (lo más probable es `capture`, por la carga de IA), se puede extraer porque solo habla con los
+demás a través de sus servicios.
 
-Point a domain at the server (for example `api.pantry.example.com`), open ports 80 and 443, then:
+```mermaid
+flowchart LR
+    App["App Expo<br/>Android · iOS · web"] -->|HTTPS + token| Caddy
+    Caddy --> API["API FastAPI"]
+    API --> DB[("PostgreSQL 17")]
+    API -->|tickets y texto| Claude["API de Claude"]
+    API -->|códigos de barras| OFF["Open Food Facts"]
+    App -.->|caché y bandeja de salida| Local[("Dispositivo")]
+```
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| `auth` | Registro, inicio de sesión, sesiones con token opaco y límite de intentos |
+| `households` | Hogares, miembros, roles e invitaciones |
+| `catalog` | Ingredientes canónicos, sinónimos regionales, vida útil por lugar y conversión de unidades |
+| `pantry` | Inventario, reglas de caducidad, usado o desechado, resumen diario y estadísticas |
+| `capture` | Texto, voz y foto del ticket → borradores revisables (Claude) |
+| `barcodes` | Código escaneado → borrador (memoria del hogar, luego Open Food Facts) |
+| `recipes` | Recetas curadas y ranking de "rescate" |
+| `shopping` | Lista de compras, faltantes de recetas y paso de lo comprado a la despensa |
+| `activity` | Historial del hogar: quién agregó, usó o compró qué |
+| `planner` | Menú semanal que usa primero lo que caduca |
+
+## Decisiones técnicas
+
+- **El catálogo es el núcleo.** Tickets, voz, recetas y lista de compras se traducen al mismo ingrediente canónico (con sinónimos regionales y abreviaturas de ticket), y eso hace confiable el cruce entre módulos.
+- **La captura nunca guarda directo.** Claude devuelve borradores y la persona los revisa en una sola pantalla.
+- **El dictado corre en el teléfono.** La voz se vuelve texto con el reconocedor del sistema en `es-MX`, en el dispositivo cuando el modelo de español está instalado. Algunas palabras regionales (jitomate, bolillo, queso Oaxaca…) van como pistas para reconocerlas mejor.
+- **Códigos de barras: primero la memoria del hogar.** A Open Food Facts solo se le manda el código y sus respuestas se guardan en memoria. Lo que el hogar revisa y guarda se recuerda solo para ese hogar, así el siguiente escaneo es instantáneo; los códigos nunca se comparten entre hogares. Con `OPEN_FOOD_FACTS_URL=` vacío todo queda local.
+- **La actividad se escribe en la misma transacción que el cambio**, así el historial nunca contradice los datos.
+- **Recordatorios locales, sin servidor de push.** La app pregunta qué dirá el resumen cada uno de los próximos 7 días y programa una notificación local por día; se resincroniza al abrir la app y se borra todo al cerrar sesión.
+- **Offline: el servidor gana.** Los artículos nuevos reciben su id en el teléfono, así un envío repetido tras perder la respuesta no los duplica; un cambio que el servidor rechaza (alguien ya lo usó) se descarta y se avisa.
+- **Las fechas siguen el día del teléfono.** La app manda `X-Local-Date: YYYY-MM-DD`, así "caduca hoy" y los resúmenes respetan la zona horaria de la persona; un valor a más de un día de la fecha UTC se ignora.
+- **Recetas curadas, no generadas.** Un recetario fijo y probado da resultados confiables y no cuesta una llamada al modelo por consulta.
+
+## Seguridad
+
+- **Sesiones con token opaco, no JWT.** Solo se guarda su SHA-256 y cerrar sesión borra la fila, así surte efecto al momento. Las contraseñas usan scrypt de la librería estándar. En el teléfono el token vive en el Keychain/Keystore (`expo-secure-store`).
+- **Sin fugas entre hogares.** Las rutas de un hogar, y los artículos por id, responden **404** a quien no es miembro, así no se pueden sondear ids de otros hogares.
+- **Límite de intentos de inicio de sesión.** 5 fallos por correo e IP, o 20 por IP, en 15 minutos responden `429` con `Retry-After`; el registro permite 10 cuentas por IP por hora. Cada intento se guarda antes de revisar la contraseña (también cuentan las peticiones en paralelo) y vive en la base, así el límite sobrevive reinicios y varios workers.
+- **Invitaciones que se pueden revocar.** Crear un código nuevo cancela el anterior, y también quitar a un miembro. El último miembro no puede salir, así los datos nunca quedan huérfanos.
+- **Producción no arranca con valores de desarrollo.** Con `ENVIRONMENT=production` la API se niega a arrancar con `CORS_ORIGINS=["*"]` o la contraseña de base de desarrollo, y oculta `/docs`.
+- **Solo Caddy publica puertos.** La API y PostgreSQL solo se alcanzan dentro de la red de Compose, por eso la API puede confiar en `X-Forwarded-For` para el límite de intentos.
+
+## API
+
+Todas las rutas, salvo `/auth/register`, `/auth/login`, `/catalog/*`, `GET /recipes/{id}` y `/health`, necesitan
+`Authorization: Bearer <token>`.
+
+| Pantalla | Endpoints |
+|---|---|
+| Inicio de sesión | `POST /auth/register` · `POST /auth/login` (ambos devuelven `{token, user}`) · `POST /auth/logout` · `GET /auth/me` |
+| Hogar | `GET /households` · `POST /households` · `GET /households/{id}/members` · `DELETE /households/{id}/members/{member_id}` · `POST /households/{id}/invitations` · `POST /invitations/accept` |
+| Despensa | `GET /households/{id}/pantry?location=fridge` · `PATCH /pantry/{id}` · `POST /pantry/{id}/consume` |
+| Captura | `POST /households/{id}/capture/text` · `POST /households/{id}/capture/receipt` · `POST /households/{id}/pantry` · `GET /catalog/search?q=` |
+| Código de barras | `GET /households/{id}/barcodes/{code}` (404 = desconocido; se vuelve a llamar con `?name=` cuando la persona dice qué es) |
+| Estadísticas | `GET /households/{id}/pantry/stats?month=YYYY-MM` (rescatado y desechado del mes, con valor estimado en MXN) |
+| Qué cocinar | `GET /households/{id}/recipes/suggestions?max_prep_minutes=20` · `GET /recipes/{id}` |
+| Lista de compras | `GET/POST /households/{id}/shopping-list` · `POST .../from-recipe/{recipe_id}` · `PATCH /shopping-list/{id}` · `POST .../checkout` |
+| Actividad | `GET /households/{id}/activity?limit=&before=&after=` (con `unread_count`) · `POST /households/{id}/activity/seen` |
+| Menú semanal | `GET/POST/DELETE /households/{id}/meal-plan` · `POST .../meal-plan/days/{day}/swap` · `POST .../meal-plan/shopping-list` |
+| Avisos | `GET /households/{id}/pantry/digest` (un resumen al día) · `GET /households/{id}/pantry/digests?days=7` (lo que dirá cada día) |
+
+## Pruebas
+
+```bash
+cd backend
+pytest                              # 83 pruebas: unitarias y de flujo de la API
+```
+
+Corren contra SQLite en memoria y un cliente falso de Claude, así no necesitan red ni llave de API. Cubren el flujo
+completo de la API, autenticación y límite de intentos, aislamiento entre hogares, caducidad, el ranking de recetas,
+el menú semanal, códigos de barras, estadísticas, actividad y la configuración de producción.
+
+El CI (`.github/workflows/ci.yml`) corre en cada push a `main` y en cada pull request:
+
+| Trabajo | Qué revisa |
+| --- | --- |
+| Backend | pytest, migraciones desde un PostgreSQL vacío, `alembic check` (modelos y migraciones deben coincidir) y la carga de semilla dos veces |
+| Mobile | `tsc --noEmit` y `expo lint` |
+| API image | Construye la imagen Docker de la API |
+
+## Despliegue
+
+### API (un servidor con Docker)
+
+Apunta un dominio al servidor (por ejemplo `api.pantry.example.com`), abre los puertos 80 y 443 y:
 
 ```bash
 cd deploy
-cp .env.example .env              # API_DOMAIN, POSTGRES_PASSWORD, ANTHROPIC_API_KEY
+cp .env.example .env                # API_DOMAIN, POSTGRES_PASSWORD, ANTHROPIC_API_KEY
 docker compose up -d --build
 curl https://api.pantry.example.com/health   # {"status":"ok","database":"ok"}
 ```
 
-Caddy gets the HTTPS certificate on its own. The API container applies migrations and the seed every time it starts
-(`RUN_MIGRATIONS=0` skips them). Only Caddy publishes ports: the API and Postgres are reachable only inside the
-Compose network, which is why the API may trust `X-Forwarded-For` (sign-in throttling needs the real client IP).
+Caddy obtiene el certificado HTTPS por su cuenta. El contenedor de la API aplica migraciones y semilla cada vez que
+arranca (`RUN_MIGRATIONS=0` lo salta). `/health` responde `503` cuando la base no contesta.
 
-With `ENVIRONMENT=production` the API refuses to start with the development defaults (`CORS_ORIGINS=["*"]`, the
-`pantry` database password) and hides `/docs`. `/health` answers `503` when the database does not.
-
-### Android app (EAS Build)
+### App Android (EAS Build)
 
 ```bash
 cd mobile
 npx eas-cli@latest login
-npx eas-cli@latest init                                     # links the project to your Expo account
+npx eas-cli@latest init
 npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value https://api.pantry.example.com --environment preview --visibility plaintext
 npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value https://api.pantry.example.com --environment production --visibility plaintext
-npx eas-cli@latest build --platform android --profile preview      # APK to install directly
-npx eas-cli@latest build --platform android --profile production   # app bundle for Google Play
+npx eas-cli@latest build --platform android --profile preview      # APK para instalar directo
+npx eas-cli@latest build --platform android --profile production   # app bundle para Google Play
 ```
 
-Preview and store builds never guess the server: without `EXPO_PUBLIC_API_URL` they say the address is not
-configured. Change `android.package` / `ios.bundleIdentifier` in `app.json` (`com.smartpantry.app`) to your own
-before the first store upload; it cannot change afterwards.
+Los builds de preview y de tienda nunca adivinan el servidor: sin `EXPO_PUBLIC_API_URL` dicen que la dirección no está
+configurada. Cambia `android.package` / `ios.bundleIdentifier` en `app.json` (`com.smartpantry.app`) por el tuyo antes
+de la primera subida a la tienda; después ya no se puede cambiar.
 
-### CI
+### Actualizar desde el MVP
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request: backend tests, migrations from an empty
-Postgres plus `alembic check` (models and migrations must match) and the seed twice, mobile `tsc` and lint, and the
-API image build.
-
-### Upgrading from the MVP
-
-Households created before sign-in have no members, so nobody can open them. After creating your account, claim them:
+Los hogares creados antes del inicio de sesión no tienen miembros. Después de crear tu cuenta, reclámalos:
 
 ```bash
 cd backend
-python -m app.modules.households.claim_orphans you@example.com
+python -m app.modules.households.claim_orphans tu@correo.com
 ```
 
-## Main API endpoints
+## Estructura del repositorio
 
-| Screen | Endpoint |
-|---|---|
-| Sign-in | `POST /auth/register` · `POST /auth/login` (both return `{token, user}`) · `POST /auth/logout` · `GET /auth/me` |
-| Household | `GET /households` (my households and role) · `POST /households` · `GET /households/{id}/members` · `DELETE /households/{id}/members/{member_id}` · `POST /households/{id}/invitations` · `POST /invitations/accept` |
-| Pantry | `GET /households/{id}/pantry?location=fridge` · `PATCH /pantry/{id}` · `POST /pantry/{id}/consume` |
-| Capture | `POST /households/{id}/capture/text` · `POST /households/{id}/capture/receipt` · `POST /households/{id}/pantry` · `GET /catalog/search?q=` |
-| Barcode | `GET /households/{id}/barcodes/{code}` (404 = unknown; call again with `?name=` once the user says what it is) |
-| Stats | `GET /households/{id}/pantry/stats?month=YYYY-MM` (rescued and discarded this month, with estimated MXN value) |
-| What to cook | `GET /households/{id}/recipes/suggestions?max_prep_minutes=20` · `GET /recipes/{id}` |
-| Shopping list | `GET/POST /households/{id}/shopping-list` (`POST` accepts the item's `id`, so a repeated send adds it once) · `POST .../from-recipe/{recipe_id}` · `PATCH /shopping-list/{id}` · `POST .../checkout` |
-| Activity | `GET /households/{id}/activity?limit=&before=&after=` (newest first, with `unread_count`) · `POST /households/{id}/activity/seen` |
-| Weekly menu | `GET/POST/DELETE /households/{id}/meal-plan` (`GET` = 204 without a menu) · `POST .../meal-plan/days/{day}/swap` · `POST .../meal-plan/shopping-list` (missing ingredients to the list) |
-| Alerts | `GET /households/{id}/pantry/digest` (one daily summary instead of one push per item) · `GET /households/{id}/pantry/digests?days=7` (what it will say each coming day) |
-
-Every route except `/auth/register`, `/auth/login`, `/catalog/*`, `GET /recipes/{id}` and `/health` needs
-`Authorization: Bearer <token>`. Household routes, and items addressed by id, answer **404** to anyone who is not a
-member of that household, so ids of other households cannot be probed.
-
-The app sends `X-Local-Date: YYYY-MM-DD` (the phone's calendar day) so "expires today" and the digests follow the
-user's time zone; a value more than a day away from the UTC date is ignored.
-
-## Key design decisions
-
-- **The catalog is the core.** Receipts, voice, recipes and the shopping list all map to the same canonical
-  ingredient (with regional synonyms and receipt abbreviations), which makes matching reliable.
-- **Expiry is estimated per location.** Moving chicken from the fridge to the freezer recalculates its date.
-- **Capture never saves directly.** Claude returns drafts; the user reviews them in one quick screen.
-- **Dictation runs on the phone.** Speech becomes text with the system recognizer in `es-MX`, on-device when the
-  Spanish model is installed (always asked for on iOS; on Android only if the offline model is there, retrying over the
-  network if it is refused). Only the text reaches the server, and the user can edit it before pressing *Interpretar*.
-  A few regional words (jitomate, bolillo, queso Oaxaca…) are passed as hints to improve recognition.
-- **Barcodes: the household's memory first, then Open Food Facts.** A scanned code returns a draft like any other
-  capture. The server asks [Open Food Facts](https://world.openfoodfacts.org) (only the code is sent, answers cached in
-  memory); a product that starts with a catalog name ("Leche entera Lala") becomes that ingredient, anything else keeps
-  its own name. Saving a scanned line stores it for that household as reviewed (name, size, where they keep it), so the
-  next scan is instant and exactly as they left it; unknown codes ask the user once. Codes are never shared between
-  households. Set `OPEN_FOOD_FACTS_URL=` (empty) to keep everything local.
-- **"You rescued $X" is an estimate.** Each catalog item has a reference price per unit (`price` in `catalog.json`).
-  Food used with 3 days or less left (or already past its date) counts as rescued; discarded food counts as wasted.
-  Items outside the catalog, or in a unit that does not convert (pieces of something sold by the kilo), are counted but
-  not priced. Months follow the phone's calendar day.
-- **Coarse quantities.** Countables use pieces; everything else can use a level (full / half / low).
-- **Sessions are opaque tokens, not JWT.** Only their SHA-256 is stored, and signing out deletes the row, so it takes
-  effect at once. Passwords use scrypt from the standard library (no extra dependency).
-- **Invitations are short codes** (`K7PQ-9XMA`, no 0/O/1/I/L) shared by chat. One code works for the whole family
-  until it expires (72 h); creating a new one cancels the previous code, and so does removing a member. The owner can remove members; the last member cannot leave, so data is never orphaned.
-- **Sign-in is throttled.** 5 failed attempts per email + IP, or 20 per IP, within 15 minutes return `429` with
-  `Retry-After`; sign-up allows 10 accounts per IP per hour. Each attempt is saved before the password is checked, so
-  parallel requests count too. Attempts live in the database, so the limit survives restarts and several workers. Behind a reverse
-  proxy, run uvicorn with `--proxy-headers` so the real client IP is used (the Docker image does).
-- **Reminders are local notifications, no push server.** The app asks the API what the digest will say on each of the
-  next 7 days and schedules one notification per day with something about to expire, at the hour chosen in the
-  Household tab. It re-syncs when the app opens or goes to the background (one sync at a time; the newest wins), and cancels and
-  clears everything on sign-out.
-- **Household activity is written with the change.** Adding, using, moving or discarding food, the shopping list,
-  checkout, members joining or leaving, and a new menu each add one event in the same transaction, so the history never
-  disagrees with the data. Each member has a "seen until" mark for the Hogar tab badge. A background task
-  (`expo-background-task`, every ~15 min, the system decides exactly when) asks for new events and notifies when
-  *someone else* changed the shopping list; it can be turned off in the Household tab.
-- **The weekly menu simulates the pantry.** Day by day it picks the recipe that rescues the most food expiring by that
-  day, then subtracts what it used (quantities convert between units, so 12 eggs feed several days), so the next day
-  does not count the same food twice. No repeats within 3 days, at most 3 missing ingredients, and one menu per
-  household, shared by everyone. "Agregar faltantes" adds only what is missing and not already on the list.
-- **Offline: cache to read, outbox to write, the server wins.** The pantry and the shopping list are cached on the
-  device after every load and shown with a "Sin conexión" banner when the server cannot be reached. Changes (use,
-  discard, add, check, checkout) go to an outbox on the device and are sent in order when the connection returns (on
-  reconnect, when the app opens, every 30 s); screens show pending ones on top of the cache marked "Sin sincronizar".
-  New items get their id on the phone, so a send repeated after a lost answer adds them once. A change the server
-  refuses (someone already used it, the item is gone) is dropped and reported; the next load shows the real state.
-  The account is cached too, so the app opens signed in without a connection.
-- **Responsive web.** At 900 px or more the tabs become a side rail and lists use 2 columns (3 from 1320 px), up to
-  1440 px wide; phones keep the single column and bottom tabs.
-- **Curated recipes, not generated ones.** Ranking rewards ingredients that expire in 0–3 days, penalizes
-  missing ingredients (max 2) and prefers quick recipes. Staples (salt, oil, garlic) count as available.
+```
+smart-pantry/
+├── docker-compose.yml          # PostgreSQL en 127.0.0.1:5433 (desarrollo)
+├── deploy/                     # producción: Compose (PostgreSQL + API + Caddy), Caddyfile, .env.example
+├── .github/workflows/ci.yml    # pruebas, migraciones, tipos, lint e imagen
+├── docs/screenshots/           # capturas de este README
+├── scripts/                    # dev-setup.ps1 y dev-mobile.ps1
+├── backend/
+│   ├── Dockerfile              # imagen de producción (migraciones + semilla al arrancar)
+│   ├── app/
+│   │   ├── main.py             # app FastAPI, routers, CORS
+│   │   ├── core/               # configuración, motor y sesión de la base
+│   │   ├── modules/            # auth, households, catalog, pantry, capture, barcodes,
+│   │   │                       # recipes, shopping, activity, planner
+│   │   └── seed/               # catalog.json, recipes.json y cargador idempotente
+│   ├── migrations/             # Alembic
+│   └── tests/
+└── mobile/
+    ├── eas.json                # builds de Android: preview (APK) y producción (tienda)
+    └── src/
+        ├── app/                # 5 pestañas: despensa, agregar, cocinar, compras, hogar
+        ├── components/         # UI, pestañas (menú lateral en pantallas anchas), menú, actividad
+        ├── hooks/              # tema y breakpoints (1 a 3 columnas según el ancho)
+        └── lib/                # cliente de la API, tipos, sesión, caché offline y bandeja de salida
+```
 
 ## Roadmap
 
-1. **MVP (this skeleton):** pantry, text/voice capture, receipt photo, expiry alerts, recipe rescue, shopping list.
-2. ~~Sign-in and household invitations; persistent household id on the device.~~ Done: email + password,
-   invitation codes, a Household tab, and the session plus the chosen household kept on the device.
-3. ~~Daily local notification from the digest endpoint (`expo-notifications`).~~ Done: reminder at 8, 9, 13 or 20 h,
-   only on days with something about to expire; tapping it opens the recipes.
-4. ~~On-device speech recognition instead of keyboard dictation.~~ Done: a *Dictar* button in the capture screen with
-   live text, Spanish (Mexico) recognition on the device, and the keyboard microphone as fallback in Expo Go.
-5. ~~Barcode scanning (`expo-camera`) and stats ("you rescued $X this month").~~ Done: continuous scanner (works in
-   Expo Go) with manual code entry, household-learned codes plus Open Food Facts, and a monthly card on the pantry tab.
-6. ~~Household activity, weekly menu, offline mode and production.~~ Done: shared history with an alert when someone
-   uses the shopping list, a 7-day menu that uses what expires first, pantry and list usable without a connection,
-   a layout that fills laptop screens, and Docker + HTTPS deploy, Android builds with EAS and CI.
+- [x] **MVP**: despensa, captura por texto, voz y ticket, avisos de caducidad, recetas de rescate y lista de compras.
+- [x] **Cuentas y hogares**: correo y contraseña, códigos de invitación y pestaña Hogar.
+- [x] **Recordatorio diario** con notificaciones locales a las 8, 9, 13 o 20 h, solo los días con algo por caducar.
+- [x] **Dictado en el dispositivo** en español de México, con el micrófono del teclado como respaldo en Expo Go.
+- [x] **Códigos de barras y estadísticas**: escáner continuo, memoria del hogar, Open Food Facts y "rescataste $X este mes".
+- [x] **Actividad, menú semanal, modo sin conexión y producción**: historial compartido, menú de 7 días, despensa y lista sin señal, diseño para laptop, Docker + HTTPS, builds con EAS y CI.
