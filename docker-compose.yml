@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: pantry
+      POSTGRES_PASSWORD: pantry
+      POSTGRES_DB: smart_pantry
+    ports:
+      # 5433 on the host so it does not clash with other local Postgres instances.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pantry-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pantry -d smart_pantry"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pantry-data:

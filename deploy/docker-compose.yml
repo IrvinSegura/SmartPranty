@@ -1,0 +1,57 @@
+# Production stack: Postgres, the API and Caddy (automatic HTTPS) in front of it.
+# On the server: cp .env.example .env, fill it in, then: docker compose up -d --build
+# Only Caddy publishes ports; the API and the database are reachable only inside this network.
+name: smart-pantry
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pantry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: smart_pantry
+    volumes:
+      - pantry-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pantry -d smart_pantry"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://pantry:${POSTGRES_PASSWORD}@db:5432/smart_pantry
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+      CORS_ORIGINS: ${CORS_ORIGINS:-[]}
+      OPEN_FOOD_FACTS_USER_AGENT: ${OPEN_FOOD_FACTS_USER_AGENT:-SmartPantry/0.4 (self-hosted)}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      # Safe only because the API publishes no port: every request reaches it through Caddy.
+      FORWARDED_ALLOW_IPS: "*"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  pantry-data:
+  caddy-data:
+  caddy-config:
