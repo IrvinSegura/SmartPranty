@@ -22,7 +22,7 @@ def require_membership(db: Session, household_id: uuid.UUID, user: User) -> Hous
     """404 (not 403) for someone else's household, so ids of other households cannot be probed."""
     membership = find_membership(db, household_id, user.id)
     if membership is None:
-        raise HTTPException(status_code=404, detail="Household not found")
+        raise HTTPException(status_code=404, detail="No encontramos ese hogar o ya no eres miembro.")
     return membership
 
 

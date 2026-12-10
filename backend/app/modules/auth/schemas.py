@@ -13,7 +13,7 @@ class RegisterRequest(BaseModel):
     def strip_name(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("display_name must not be blank")
+            raise ValueError("Escribe tu nombre.")
         return value
 
 
