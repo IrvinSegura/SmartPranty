@@ -33,9 +33,9 @@ router = APIRouter(tags=["pantry"])
 MAX_LINES_PER_SAVE = 200
 
 
-def _item_for_member(db: Session, item_id: uuid.UUID, user: User) -> PantryItem:
-    item = service.get_item(db, item_id)
-    require_member_of(db, item.household_id, user, not_found="Pantry item not found")
+def _item_for_member(db: Session, item_id: uuid.UUID, user: User, *, for_update: bool = False) -> PantryItem:
+    item = service.get_item(db, item_id, for_update=for_update)
+    require_member_of(db, item.household_id, user, not_found=service.ITEM_NOT_FOUND)
     return item
 
 
@@ -50,7 +50,7 @@ def list_pantry(
     today: date = Depends(local_today),
     db: Session = Depends(get_db),
 ):
-    return [service.to_read(i, today) for i in service.list_active(db, household_id, today, location)]
+    return [service.to_read(i, today) for i in service.list_active(db, household_id, today, location, with_catalog=True)]
 
 
 @router.post("/households/{household_id}/pantry", response_model=list[PantryItemRead], status_code=201)
@@ -128,7 +128,7 @@ def update_pantry_item(
     today: date = Depends(local_today),
     db: Session = Depends(get_db),
 ):
-    item = _item_for_member(db, item_id, user)
+    item = _item_for_member(db, item_id, user, for_update=True)
     if payload.location is not None and payload.location != item.location:
         activity.record(
             db, item.household_id, user, ActivityKind.PANTRY_MOVED, item.display_name, detail=payload.location.value

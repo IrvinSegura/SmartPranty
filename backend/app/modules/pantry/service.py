@@ -4,13 +4,13 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.modules.barcodes import service as barcodes
 from app.modules.catalog.models import CatalogItem, StorageLocation
 from app.modules.catalog.units import convert_quantity
-from app.modules.pantry.expiry import Urgency, estimate_expiry, urgency
+from app.modules.pantry.expiry import Urgency, estimate_expiry, shelf_life_days_for, urgency
 from app.modules.pantry.models import ConsumptionEvent, ConsumptionKind, ItemStatus, PantryItem, StockLevel
 from app.modules.pantry.schemas import (
     DigestRead,
@@ -20,6 +20,10 @@ from app.modules.pantry.schemas import (
     PantryStatsRead,
 )
 
+ITEM_NOT_FOUND = "Ese producto ya no está en la despensa."
+# Used up or thrown away, maybe by another member or by a change replayed from the offline queue.
+ITEM_NOT_ACTIVE = "Ese producto ya se usó o se tiró."
+
 
 def to_read(item: PantryItem, today: date) -> PantryItemRead:
     return PantryItemRead.model_validate(
@@ -27,12 +31,19 @@ def to_read(item: PantryItem, today: date) -> PantryItemRead:
             **{c: getattr(item, c) for c in PantryItemRead.model_fields if hasattr(item, c)},
             "urgency": urgency(item.expires_on, today, settings.soon_threshold_days),
             "days_left": (item.expires_on - today).days,
+            "soon_threshold_days": settings.soon_threshold_days,
+            "shelf_life_days": {loc: shelf_life_days_for(item.catalog_item, loc) for loc in StorageLocation},
         }
     )
 
 
 def list_active(
-    db: Session, household_id: uuid.UUID, today: date, location: StorageLocation | None = None
+    db: Session,
+    household_id: uuid.UUID,
+    today: date,
+    location: StorageLocation | None = None,
+    *,
+    with_catalog: bool = False,
 ) -> list[PantryItem]:
     """Active items, soonest to expire first: that ordering is the main screen."""
     stmt = select(PantryItem).where(
@@ -40,6 +51,9 @@ def list_active(
     )
     if location is not None:
         stmt = stmt.where(PantryItem.location == location)
+    if with_catalog:
+        # The catalog rows in one extra query, for each item's shelf life in to_read().
+        stmt = stmt.options(selectinload(PantryItem.catalog_item))
     return list(db.scalars(stmt.order_by(PantryItem.expires_on, PantryItem.display_name)))
 
 
@@ -47,14 +61,18 @@ def add_items(
     db: Session, household_id: uuid.UUID, payload: list[PantryItemCreate], today: date
 ) -> list[PantryItem]:
     created = []
+    # Every catalog row the lines point to, in one query instead of one per line (a receipt has dozens).
+    catalog_ids = {line.catalog_item_id for line in payload if line.catalog_item_id}
+    catalog = {c.id: c for c in db.scalars(select(CatalogItem).where(CatalogItem.id.in_(catalog_ids)))} if catalog_ids else {}
     for line in payload:
-        catalog_item = db.get(CatalogItem, line.catalog_item_id) if line.catalog_item_id else None
+        catalog_item = catalog.get(line.catalog_item_id) if line.catalog_item_id else None
         if line.catalog_item_id and catalog_item is None:
             db.rollback()
             raise HTTPException(status_code=422, detail=f"{line.display_name}: no está en el catálogo.")
         item = PantryItem(
             household_id=household_id,
             catalog_item_id=line.catalog_item_id,
+            catalog_item=catalog_item,
             display_name=line.display_name,
             quantity=line.quantity,
             unit=line.unit,
@@ -72,25 +90,31 @@ def add_items(
     return created
 
 
-def get_item(db: Session, item_id: uuid.UUID) -> PantryItem:
-    item = db.get(PantryItem, item_id)
+def get_item(db: Session, item_id: uuid.UUID, *, for_update: bool = False) -> PantryItem:
+    """`for_update` locks the row until commit, so an edit and a consume by another member never interleave."""
+    item = db.get(PantryItem, item_id, with_for_update=for_update)
     if item is None:
-        raise HTTPException(status_code=404, detail="Pantry item not found")
+        raise HTTPException(status_code=404, detail=ITEM_NOT_FOUND)
     return item
+
+
+_NON_NULLABLE_FIELDS = ("display_name", "quantity", "unit", "location", "expires_on")
 
 
 def update_item(db: Session, item: PantryItem, changes: PantryItemUpdate, today: date) -> PantryItem:
     data = changes.model_dump(exclude_unset=True)
+    if item.status != ItemStatus.ACTIVE:
+        # Used or thrown away (maybe by another member, maybe from a replayed offline change): nothing to edit.
+        raise HTTPException(status_code=409, detail=ITEM_NOT_ACTIVE)
     # `level` may be cleared; the others are NOT NULL, so an explicit null is a client error, not a 500.
-    if nulls := [f for f in ("quantity", "location", "expires_on") if f in data and data[f] is None]:
+    if nulls := [f for f in _NON_NULLABLE_FIELDS if f in data and data[f] is None]:
         raise HTTPException(status_code=422, detail=f"Estos campos no pueden ir vacíos: {', '.join(nulls)}.")
     moved = "location" in data and data["location"] != item.location
     for field, value in data.items():
         setattr(item, field, value)
     # Moving chicken to the freezer should extend its life without the user editing the date.
     if moved and "expires_on" not in data:
-        catalog_item = db.get(CatalogItem, item.catalog_item_id) if item.catalog_item_id else None
-        item.expires_on = estimate_expiry(catalog_item, item.location, today)
+        item.expires_on = estimate_expiry(item.catalog_item, item.location, today)
     db.commit()
     return item
 
@@ -111,7 +135,7 @@ def claim_consumption(db: Session, item: PantryItem, kind: ConsumptionKind) -> N
     )
     if result.rowcount == 0:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Item is no longer active")
+        raise HTTPException(status_code=409, detail=ITEM_NOT_ACTIVE)
     item.status = status
 
 
