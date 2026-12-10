@@ -4,6 +4,7 @@ import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { MealPlanView } from '@/components/meal-plan';
+import { RecipeSheet } from '@/components/recipe-sheet';
 import { ThemedText } from '@/components/themed-text';
 import {
   Badge,
@@ -25,7 +26,7 @@ import { Spacing } from '@/constants/theme';
 import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { capitalize, errorMessage, plural } from '@/lib/format';
+import { addedToListMessage, capitalize, errorMessage, plural } from '@/lib/format';
 import type { RecipeSuggestion } from '@/lib/types';
 
 const TIME_FILTERS: (number | undefined)[] = [undefined, 20, 30];
@@ -67,6 +68,7 @@ function TodaySuggestions({ toggle }: { toggle: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState<string | null>(null);
+  const [openRecipe, setOpenRecipe] = useState<string | null>(null);
   const [toast, showToast] = useTransientMessage();
   // Switching the time filter quickly starts several loads; only the newest one may update the screen.
   const latestLoad = useRef(0);
@@ -103,11 +105,7 @@ function TodaySuggestions({ toggle }: { toggle: ReactNode }) {
       // What the server actually added: items already on the list or in the pantry are skipped.
       const added = await api.shopping.addMissingFromRecipe(recipe.recipe_id);
       setSent((s) => new Set(s).add(recipe.recipe_id));
-      showToast(
-        added.length
-          ? `${plural(added.length, 'ingrediente')} en tu lista de compras`
-          : 'Ya tenías todo en tu lista de compras',
-      );
+      showToast(addedToListMessage(added.length));
     } catch (e) {
       setError(errorMessage(e, 'No se pudo agregar a la lista'));
     } finally {
@@ -171,11 +169,18 @@ function TodaySuggestions({ toggle }: { toggle: ReactNode }) {
               sent={sent.has(item.recipe_id)}
               sending={sending === item.recipe_id}
               onSendMissing={() => sendMissing(item)}
+              onOpen={() => setOpenRecipe(item.recipe_id)}
             />
           )}
         />
       )}
       <Snackbar message={toast} actionLabel="Ver lista" onAction={() => router.navigate('/shopping')} />
+      <RecipeSheet
+        recipeId={openRecipe}
+        missingAlreadyAdded={!!openRecipe && sent.has(openRecipe)}
+        onClose={() => setOpenRecipe(null)}
+        onMissingAdded={(id) => setSent((s) => new Set(s).add(id))}
+      />
     </Screen>
   );
 }
@@ -186,17 +191,20 @@ function RecipeCard({
   sent,
   sending,
   onSendMissing,
+  onOpen,
 }: {
   recipe: RecipeSuggestion;
   featured: boolean;
   sent: boolean;
   sending: boolean;
   onSendMissing: () => void;
+  onOpen: () => void;
 }) {
   const theme = useTheme();
   const total = recipe.have.length + recipe.missing.length;
   const match = total ? recipe.have.length / total : 1;
   return (
+    // Not a pressable card: it holds buttons, and a button inside a button is invalid on web.
     <Card style={[styles.card, styles.flex, featured && { borderColor: theme.primary, borderWidth: 1.5 }]}>
       {featured ? <Badge label="Mejor opción hoy" tone="primary" icon="sparkles" /> : null}
       <View style={styles.titleRow}>
@@ -263,6 +271,15 @@ function RecipeCard({
       ) : (
         <Badge label="Tienes todo para prepararla" tone="success" icon="checkCircle" />
       )}
+      <Button
+        label="Ver receta"
+        icon="recipe"
+        variant="tonal"
+        size="sm"
+        accessibilityLabel={`Ver receta: ${recipe.title}`}
+        onPress={onOpen}
+        style={styles.open}
+      />
     </Card>
   );
 }
@@ -279,4 +296,5 @@ const styles = StyleSheet.create({
   group: { gap: Spacing.two },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   action: { alignSelf: 'flex-start', marginTop: Spacing.one },
+  open: { alignSelf: 'flex-start', marginTop: 'auto' },
 });

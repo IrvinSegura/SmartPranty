@@ -12,7 +12,9 @@ import type {
   MealPlan,
   Membership,
   PantryItem,
+  PantryItemUpdate,
   PantryStats,
+  RecipeDetail,
   RecipeSuggestion,
   SessionResponse,
   ShoppingItem,
@@ -203,8 +205,8 @@ export const api = {
     // `init` lets the offline outbox replay a change with the day it happened (X-Local-Date).
     consume: (id: string, kind: 'used' | 'discarded', init?: RequestInit) =>
       request<PantryItem>(`/pantry/${id}/consume`, json('POST', { kind }, init)),
-    update: (id: string, changes: Partial<Pick<PantryItem, 'location' | 'expires_on'>>) =>
-      request<PantryItem>(`/pantry/${id}`, json('PATCH', changes)),
+    update: (id: string, changes: PantryItemUpdate, init?: RequestInit) =>
+      request<PantryItem>(`/pantry/${id}`, json('PATCH', changes, init)),
     stats: async () => request<PantryStats>(householdPath('/pantry/stats')),
     digests: async (days: number, householdId: string) =>
       request<UpcomingDigest[]>(householdPath(`/pantry/digests?days=${days}`, householdId)),
@@ -214,8 +216,13 @@ export const api = {
       request<{ items: DraftItem[] }>(householdPath('/capture/text'), json('POST', { text, source }), CAPTURE_TIMEOUT_MS),
     receipt: async (uri: string, mimeType: string) => {
       const form = new FormData();
-      // React Native's FormData accepts a file descriptor object for uploads.
-      form.append('image', { uri, name: 'ticket.jpg', type: mimeType } as unknown as Blob);
+      if (Platform.OS === 'web') {
+        // In a browser the picked photo is a blob: or data: URL, and FormData needs the bytes themselves.
+        form.append('image', await (await fetch(uri)).blob(), 'ticket.jpg');
+      } else {
+        // React Native's FormData accepts a file descriptor object for uploads.
+        form.append('image', { uri, name: 'ticket.jpg', type: mimeType } as unknown as Blob);
+      }
       return request<{ items: DraftItem[] }>(
         householdPath('/capture/receipt'),
         { method: 'POST', body: form },
@@ -234,6 +241,7 @@ export const api = {
     search: (q: string) => request<CatalogItem[]>(`/catalog/search?q=${encodeURIComponent(q)}`),
   },
   recipes: {
+    get: async (id: string) => request<RecipeDetail>(householdPath(`/recipes/${encodeURIComponent(id)}`)),
     suggestions: async (maxPrepMinutes?: number) =>
       request<RecipeSuggestion[]>(
         householdPath(`/recipes/suggestions${maxPrepMinutes ? `?max_prep_minutes=${maxPrepMinutes}` : ''}`),

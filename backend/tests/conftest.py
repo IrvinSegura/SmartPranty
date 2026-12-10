@@ -13,6 +13,7 @@ from app.core.dates import LOCAL_DATE_HEADER
 from app.main import app
 from app.modules.barcodes.open_food_facts import ProductInfo, ProductLookupError
 from app.modules.barcodes.router import get_product_source
+from app.modules.capture import parser as capture_parser
 from app.modules.capture.parser import CaptureParser
 from app.modules.capture.router import get_parser
 from app.modules.capture.schemas import Extraction
@@ -61,6 +62,12 @@ def session_factory() -> Iterator[sessionmaker]:
 def db(session_factory) -> Iterator[Session]:
     with session_factory() as session:
         yield session
+
+
+@pytest.fixture(autouse=True)
+def no_retry_delay(monkeypatch) -> None:
+    """The capture retry waits a couple of seconds in production; tests do not."""
+    monkeypatch.setattr(capture_parser, "RETRY_DELAY_SECONDS", 0)
 
 
 @pytest.fixture

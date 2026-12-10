@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { RecipeSheet } from '@/components/recipe-sheet';
 import { ThemedText } from '@/components/themed-text';
 import {
   Badge,
@@ -21,7 +22,7 @@ import { Spacing } from '@/constants/theme';
 import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { capitalize, errorMessage, formatPlanDay, plural } from '@/lib/format';
+import { addedToListMessage, capitalize, errorMessage, formatPlanDay, plural } from '@/lib/format';
 import type { MealPlan, MealPlanDay } from '@/lib/types';
 
 const PLAN_DAYS = 7;
@@ -36,6 +37,7 @@ export function MealPlanView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'create' | 'list' | 'delete' | string | null>(null);
   const [confirmRedo, setConfirmRedo] = useState(false);
+  const [openRecipe, setOpenRecipe] = useState<string | null>(null);
   const [toast, showToast] = useTransientMessage();
 
   const load = useCallback(async (manual = false) => {
@@ -88,11 +90,7 @@ export function MealPlanView() {
       'list',
       async () => {
         const added = await api.mealPlan.addMissingToList();
-        showToast(
-          added.length
-            ? `${plural(added.length, 'ingrediente')} en tu lista de compras`
-            : 'Todo lo que falta ya estaba en tu lista',
-        );
+        showToast(addedToListMessage(added.length));
       },
       'No se pudo agregar a la lista',
     );
@@ -173,20 +171,41 @@ export function MealPlanView() {
               items={plan.days}
               columns={columns}
               keyOf={(d) => d.day}
-              renderItem={(day) => <DayCard day={day} swapping={busy === day.day} onSwap={() => swap(day)} />}
+              renderItem={(day) => (
+                <DayCard
+                  day={day}
+                  swapping={busy === day.day}
+                  onSwap={() => swap(day)}
+                  onOpen={day.recipe ? () => setOpenRecipe(day.recipe!.id) : undefined}
+                />
+              )}
             />
           </>
         )}
       </ScrollView>
       <Snackbar message={toast} actionLabel="Ver lista" onAction={() => router.navigate('/shopping')} />
+      {/* The days count what is missing against the pantry, not the list: nothing to refresh after adding. */}
+      <RecipeSheet recipeId={openRecipe} onClose={() => setOpenRecipe(null)} />
     </View>
   );
 }
 
-function DayCard({ day, swapping, onSwap }: { day: MealPlanDay; swapping: boolean; onSwap: () => void }) {
+function DayCard({
+  day,
+  swapping,
+  onSwap,
+  onOpen,
+}: {
+  day: MealPlanDay;
+  swapping: boolean;
+  onSwap: () => void;
+  /** Absent for a day without a recipe. */
+  onOpen?: () => void;
+}) {
   const theme = useTheme();
   const today = formatPlanDay(day.day) === 'Hoy';
   return (
+    // Not a pressable card: it holds buttons, and a button inside a button is invalid on web.
     <Card style={[styles.day, today && { borderColor: theme.primary, borderWidth: 1.5 }, day.past && styles.past]}>
       <View style={styles.dayHeader}>
         <ThemedText type="overline" themeColor={today ? 'primary' : 'textSecondary'}>
@@ -221,16 +240,22 @@ function DayCard({ day, swapping, onSwap }: { day: MealPlanDay; swapping: boolea
         <Badge label="Tienes todo" tone="success" icon="checkCircle" />
       ) : null}
 
-      {!day.past ? (
-        <Button
-          label="Cambiar receta"
-          icon="swap"
-          variant="secondary"
-          size="sm"
-          onPress={onSwap}
-          loading={swapping}
-          style={styles.swap}
-        />
+      {onOpen || !day.past ? (
+        <View style={styles.dayActions}>
+          {onOpen ? (
+            <Button
+              label="Ver receta"
+              icon="recipe"
+              variant="tonal"
+              size="sm"
+              accessibilityLabel={`Ver receta: ${day.recipe?.title}`}
+              onPress={onOpen}
+            />
+          ) : null}
+          {!day.past ? (
+            <Button label="Cambiar receta" icon="swap" variant="secondary" size="sm" onPress={onSwap} loading={swapping} />
+          ) : null}
+        </View>
       ) : null}
     </Card>
   );
@@ -246,5 +271,5 @@ const styles = StyleSheet.create({
   dayHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   time: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  swap: { alignSelf: 'flex-start', marginTop: 'auto' },
+  dayActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, marginTop: 'auto' },
 });

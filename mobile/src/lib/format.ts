@@ -1,4 +1,4 @@
-import type { StorageLocation, Urgency } from './types';
+import type { PantryItem, StorageLocation, Urgency } from './types';
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -64,6 +64,25 @@ export function urgencyLabel(urgency: Urgency, daysLeft: number): string {
   }
 }
 
+/**
+ * The server's rule (pantry/expiry.py), with the threshold it sends on each item. The app only uses it to label a
+ * date changed offline until the change syncs and the server's own urgency replaces it.
+ */
+export function urgencyFor(daysLeft: number, soonThresholdDays: number): Urgency {
+  if (daysLeft < 0) return 'expired';
+  if (daysLeft === 0) return 'today';
+  return daysLeft <= soonThresholdDays ? 'soon' : 'ok';
+}
+
+/** The date the server gives an item moved to `location` on `movedOn` without a date (pantry/service.py). */
+export function estimatedExpiry(
+  item: Pick<PantryItem, 'shelf_life_days'>,
+  location: StorageLocation,
+  movedOn = todayIso(),
+): string {
+  return shiftIsoDate(movedOn, item.shelf_life_days[location]);
+}
+
 export const URGENCY_TONE = {
   expired: 'danger',
   today: 'danger',
@@ -76,6 +95,11 @@ export function formatQuantity(quantity: string | number, unit: string): string 
   const n = Number(quantity);
   const value = Number.isFinite(n) ? String(Number(n.toFixed(2))) : String(quantity);
   return unit ? `${value} ${unit}` : value;
+}
+
+/** After sending a recipe's (or the menu's) missing ingredients to the shopping list: what the server added. */
+export function addedToListMessage(count: number): string {
+  return count ? `${plural(count, 'ingrediente')} en tu lista de compras` : 'Ya estaba todo en tu lista de compras';
 }
 
 /** Catalog names are stored lowercase ("pechuga de pollo"); show them as "Pechuga de pollo". */

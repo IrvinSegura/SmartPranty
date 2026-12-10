@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.database import release_connection
 from app.modules.barcodes.models import BarcodeProduct
 from app.modules.barcodes.open_food_facts import ProductInfo, ProductSource
 from app.modules.capture.schemas import DraftItem
@@ -85,6 +86,8 @@ def lookup(
     if known is not None:
         catalog_item = next((c for c in catalog if c.id == known.catalog_item_id), None)
         return _draft(code, known.display_name, catalog_item, known.quantity, known.unit, known.location, today)
+    # Open Food Facts can take seconds: the catalog stays readable, the pooled connection does not wait.
+    release_connection(db)
     info = source.find(code)
     return draft_from_product(info, catalog, code, today) if info else None
 

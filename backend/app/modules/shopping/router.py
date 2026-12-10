@@ -14,6 +14,7 @@ from app.modules.activity.models import ActivityKind
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
 from app.modules.catalog.models import CatalogItem
+from app.modules.catalog.service import find_match
 from app.modules.households.access import current_membership, require_member_of
 from app.modules.households.models import HouseholdMember
 from app.modules.pantry import service as pantry_service
@@ -23,6 +24,8 @@ from app.modules.recipes.models import Recipe
 from app.modules.shopping.models import ShoppingListItem, ShoppingOrigin
 
 router = APIRouter(tags=["shopping-list"])
+
+LIST_ITEM_NOT_FOUND = "Ese artículo ya no está en la lista."
 
 
 class ShoppingItemCreate(BaseModel):
@@ -85,6 +88,11 @@ def add_item(
     if payload.catalog_item_id is not None and db.get(CatalogItem, payload.catalog_item_id) is None:
         raise HTTPException(status_code=422, detail="Ese producto no está en el catálogo.")
     item = ShoppingListItem(household_id=household_id, **payload.model_dump(exclude_none=True))
+    if item.catalog_item_id is None:
+        # A typed "leche" must land in the fridge with milk's shelf life after checkout, and count as on the list.
+        # Only an exact name or synonym: "leche de almendra" is not milk.
+        match = find_match(item.display_name, list(db.scalars(select(CatalogItem))))
+        item.catalog_item_id = match.id if match else None
     db.add(item)
     activity.record(db, household_id, membership.user, ActivityKind.SHOPPING_ADDED, item.display_name)
     db.commit()
@@ -106,7 +114,7 @@ def add_missing_from_recipe(
     """One tap from a recipe card: add what is missing, skipping stock, staples and duplicates."""
     recipe = db.get(Recipe, recipe_id)
     if recipe is None:
-        raise HTTPException(status_code=404, detail="Recipe not found")
+        raise HTTPException(status_code=404, detail="No encontramos esa receta.")
 
     # Expired food counts as missing, exactly as the recipe card shows it (recipes/matcher.py).
     in_stock = {
@@ -145,8 +153,8 @@ def update_item(
 ):
     item = db.get(ShoppingListItem, item_id)
     if item is None:
-        raise HTTPException(status_code=404, detail="Shopping list item not found")
-    require_member_of(db, item.household_id, user, not_found="Shopping list item not found")
+        raise HTTPException(status_code=404, detail=LIST_ITEM_NOT_FOUND)
+    require_member_of(db, item.household_id, user, not_found=LIST_ITEM_NOT_FOUND)
     if payload.checked and not item.checked:
         activity.record(db, item.household_id, user, ActivityKind.SHOPPING_CHECKED, item.display_name)
     item.checked = payload.checked
@@ -178,13 +186,18 @@ def checkout(
         execution_options={"synchronize_session": False},
     ).all()
     checked = sorted(claimed, key=lambda i: i.created_at)
+    catalog = list(db.scalars(select(CatalogItem))) if checked else []
     lines = []
     for item in checked:
-        catalog_item = db.get(CatalogItem, item.catalog_item_id) if item.catalog_item_id else None
+        if item.catalog_item_id is not None:
+            catalog_item = next((c for c in catalog if c.id == item.catalog_item_id), None)
+        else:
+            # Items added before names were matched on the way in.
+            catalog_item = find_match(item.display_name, catalog)
         lines.append(
             PantryItemCreate(
                 display_name=item.display_name,
-                catalog_item_id=item.catalog_item_id,
+                catalog_item_id=catalog_item.id if catalog_item else None,
                 quantity=item.quantity,
                 unit=item.unit,
                 location=catalog_item.default_location if catalog_item else "pantry",

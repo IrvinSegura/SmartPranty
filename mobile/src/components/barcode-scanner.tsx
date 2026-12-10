@@ -1,11 +1,11 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult, type BarcodeType } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { Linking, Modal, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { Sheet, SheetLayout } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Banner, Button, Card, IconButton, TextField, listStyles } from '@/components/ui';
+import { Banner, Button, Card, TextField, listStyles } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
@@ -21,7 +21,7 @@ const SAME_CODE_PAUSE_MS = 2500;
 type Phase = { kind: 'scanning' } | { kind: 'looking'; code: string } | { kind: 'unknown'; code: string };
 
 /**
- * Full-screen scanner that keeps scanning product after product. Each recognized code becomes a draft for the
+ * Scanner that keeps scanning product after product. Each recognized code becomes a draft for the
  * review list; an unknown code asks what the product is (the household remembers the answer when it is saved).
  */
 export function BarcodeScanner({
@@ -131,106 +131,85 @@ export function BarcodeScanner({
           : 'Apunta al código de barras del producto.';
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
-      <SafeAreaProvider>
-        <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-          <View style={styles.header}>
-            <ThemedText type="title" accessibilityRole="header" style={styles.flex}>
-              Escanear productos
+    <Sheet visible={visible} onClose={close} closeLabel="Cerrar escáner" fullScreen>
+      <SheetLayout
+        title="Escanear productos"
+        footer={
+          <Button
+            label={added.length ? `Revisar ${plural(added.length, 'producto')}` : 'Listo'}
+            icon={added.length ? 'check' : undefined}
+            variant={added.length ? 'primary' : 'secondary'}
+            onPress={close}
+          />
+        }>
+        {error ? <Banner message={error} onDismiss={() => setError(null)} /> : null}
+        {camera}
+
+        {status ? (
+          <ThemedText type="body" themeColor="textSecondary" style={styles.center} accessibilityLiveRegion="polite">
+            {status}
+          </ThemedText>
+        ) : null}
+
+        {phase.kind === 'unknown' ? (
+          <Card style={styles.unknown}>
+            <ThemedText type="headline">No conocemos este código</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              {phase.code} · Dinos qué es y lo recordaremos la próxima vez.
             </ThemedText>
-            <IconButton icon="close" accessibilityLabel="Cerrar escáner" onPress={close} />
-          </View>
-
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {error ? <Banner message={error} onDismiss={() => setError(null)} /> : null}
-            {camera}
-
-            {status ? (
-              <ThemedText type="body" themeColor="textSecondary" style={styles.center} accessibilityLiveRegion="polite">
-                {status}
-              </ThemedText>
-            ) : null}
-
-            {phase.kind === 'unknown' ? (
-              <Card style={styles.unknown}>
-                <ThemedText type="headline">No conocemos este código</ThemedText>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  {phase.code} · Dinos qué es y lo recordaremos la próxima vez.
-                </ThemedText>
-                <TextField
-                  value={productName}
-                  onChangeText={setProductName}
-                  autoFocus
-                  icon="edit"
-                  accessibilityLabel="Nombre del producto"
-                  placeholder="Ej. galletas de avena"
-                  returnKeyType="done"
-                  onSubmitEditing={() => productName.trim() && lookup(phase.code, productName.trim())}
-                />
-                <View style={listStyles.row}>
-                  <Button label="Omitir" variant="ghost" onPress={() => setPhase({ kind: 'scanning' })} style={styles.flex} />
-                  <Button
-                    label="Agregar"
-                    icon="plus"
-                    disabled={!productName.trim()}
-                    onPress={() => lookup(phase.code, productName.trim())}
-                    style={styles.flex}
-                  />
-                </View>
-              </Card>
-            ) : (
-              <View style={styles.manual}>
-                <TextField
-                  value={typedCode}
-                  onChangeText={setTypedCode}
-                  keyboardType="number-pad"
-                  icon="barcode"
-                  accessibilityLabel="Código de barras"
-                  placeholder="¿No lo lee? Escribe el código"
-                  returnKeyType="search"
-                  onSubmitEditing={submitTypedCode}
-                  style={styles.flex}
-                />
-                <Button
-                  label="Buscar"
-                  variant="secondary"
-                  disabled={!typedCode.trim() || phase.kind === 'looking'}
-                  onPress={submitTypedCode}
-                />
-              </View>
-            )}
-          </ScrollView>
-
-          <View style={styles.footer}>
+            <TextField
+              value={productName}
+              onChangeText={setProductName}
+              autoFocus
+              icon="edit"
+              accessibilityLabel="Nombre del producto"
+              placeholder="Ej. galletas de avena"
+              returnKeyType="done"
+              onSubmitEditing={() => productName.trim() && lookup(phase.code, productName.trim())}
+            />
+            <View style={listStyles.row}>
+              <Button label="Omitir" variant="ghost" onPress={() => setPhase({ kind: 'scanning' })} style={styles.flex} />
+              <Button
+                label="Agregar"
+                icon="plus"
+                disabled={!productName.trim()}
+                onPress={() => lookup(phase.code, productName.trim())}
+                style={styles.flex}
+              />
+            </View>
+          </Card>
+        ) : (
+          <View style={styles.manual}>
+            <TextField
+              value={typedCode}
+              onChangeText={setTypedCode}
+              keyboardType="number-pad"
+              icon="barcode"
+              accessibilityLabel="Código de barras"
+              placeholder="¿No lo lee? Escribe el código"
+              returnKeyType="search"
+              onSubmitEditing={submitTypedCode}
+              style={styles.flex}
+            />
             <Button
-              label={added.length ? `Revisar ${plural(added.length, 'producto')}` : 'Listo'}
-              icon={added.length ? 'check' : undefined}
-              variant={added.length ? 'primary' : 'secondary'}
-              onPress={close}
+              label="Buscar"
+              variant="secondary"
+              disabled={!typedCode.trim() || phase.kind === 'looking'}
+              onPress={submitTypedCode}
             />
           </View>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    </Modal>
+        )}
+      </SheetLayout>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  content: { gap: Spacing.three, padding: Spacing.three },
   viewport: { height: 300, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   guide: { width: '75%', height: 120, borderWidth: 2, borderRadius: 12, opacity: 0.85 },
   permission: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.four },
   unknown: { gap: Spacing.two },
   manual: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  footer: { padding: Spacing.three },
 });

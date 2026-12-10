@@ -14,7 +14,7 @@ class HouseholdCreate(BaseModel):
     def strip_name(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("name must not be blank")
+            raise ValueError("Escribe un nombre.")
         return value
 
 

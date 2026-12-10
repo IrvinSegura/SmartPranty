@@ -81,7 +81,7 @@ def test_repeated_requests_are_recorded_once(client):
     for _ in range(2):
         client.patch(f"/shopping-list/{client_id}", json={"checked": True}, headers=ana)
 
-    chicken = client.get("/catalog/search", params={"q": "pechuga"}).json()[0]
+    chicken = client.get("/catalog/search", params={"q": "pechuga"}, headers=ana).json()[0]
     pantry = client.post(
         f"/households/{household}/pantry",
         json=[{"display_name": "pechuga", "catalog_item_id": chicken["id"], "quantity": 1, "unit": "kg", "location": "fridge"}],

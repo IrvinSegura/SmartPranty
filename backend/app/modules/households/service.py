@@ -75,7 +75,7 @@ def remove_member(db: Session, me: HouseholdMember, member_id: uuid.UUID) -> Non
     current = next((m for m in members if m.id == me.id), None)
     target = next((m for m in members if m.id == member_id), None)
     if current is None or target is None:
-        raise HTTPException(status_code=404, detail="Member not found")
+        raise HTTPException(status_code=404, detail="Esa persona ya no es miembro del hogar.")
     removing_someone_else = target.id != current.id
     if removing_someone_else and current.role != MemberRole.OWNER:
         raise HTTPException(status_code=403, detail="Solo quien administra el hogar puede quitar miembros.")

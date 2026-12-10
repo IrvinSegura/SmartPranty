@@ -20,7 +20,7 @@ class Urgency(str, enum.Enum):
     OK = "ok"
 
 
-def shelf_life_days(catalog_item: CatalogItem | None, location: StorageLocation) -> int:
+def shelf_life_days_for(catalog_item: CatalogItem | None, location: StorageLocation) -> int:
     if catalog_item is not None:
         days = {
             StorageLocation.FRIDGE: catalog_item.shelf_life_fridge_days,
@@ -33,7 +33,7 @@ def shelf_life_days(catalog_item: CatalogItem | None, location: StorageLocation)
 
 
 def estimate_expiry(catalog_item: CatalogItem | None, location: StorageLocation, stored_on: date) -> date:
-    return stored_on + timedelta(days=shelf_life_days(catalog_item, location))
+    return stored_on + timedelta(days=shelf_life_days_for(catalog_item, location))
 
 
 def urgency(expires_on: date, today: date, soon_threshold_days: int) -> Urgency:

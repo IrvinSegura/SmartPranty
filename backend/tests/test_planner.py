@@ -95,8 +95,8 @@ def test_alternative_skips_the_current_and_planned_recipes():
 def _setup(client):
     ana = sign_up_headers(client, name="Ana")
     household = create_household(client, ana)
-    chicken = client.get("/catalog/search", params={"q": "pechuga"}).json()[0]
-    spinach = client.get("/catalog/search", params={"q": "espinaca"}).json()[0]
+    chicken = client.get("/catalog/search", params={"q": "pechuga"}, headers=ana).json()[0]
+    spinach = client.get("/catalog/search", params={"q": "espinaca"}, headers=ana).json()[0]
     today = date.fromisoformat(client.headers[LOCAL_DATE_HEADER])
     client.post(
         f"/households/{household}/pantry",

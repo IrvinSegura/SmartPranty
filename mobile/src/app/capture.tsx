@@ -1,9 +1,11 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
+import { ExpiryField, LOCATION_OPTIONS } from '@/components/pantry-fields';
 import { Icon, type IconName } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import {
@@ -25,17 +27,11 @@ import { Spacing } from '@/constants/theme';
 import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { capitalize, daysUntil, errorMessage, formatQuantity, formatShortDate, LOCATION_ICON, plural, relativeDays, shiftIsoDate } from '@/lib/format';
+import { capitalize, errorMessage, formatQuantity, plural } from '@/lib/format';
 import { useDictation } from '@/lib/speech';
-import { LOCATION_LABELS, type DraftItem, type StorageLocation } from '@/lib/types';
+import type { DraftItem } from '@/lib/types';
 
 type Mode = 'menu' | 'text';
-
-const LOCATION_OPTIONS = (['fridge', 'freezer', 'pantry'] as StorageLocation[]).map((value) => ({
-  value,
-  label: LOCATION_LABELS[value],
-  icon: LOCATION_ICON[value],
-}));
 
 /** Adds a dictated phrase to what is already written, separated like a spoken list. */
 function appendPhrase(current: string, phrase: string): string {
@@ -95,11 +91,10 @@ export default function CaptureScreen() {
         return;
       }
     }
-    const options: ImagePicker.ImagePickerOptions = { quality: 0.7, mediaTypes: ['images'] };
+    const options: ImagePicker.ImagePickerOptions = { quality: 1, mediaTypes: ['images'] };
     const photo = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (photo.canceled) return;
-    const asset = photo.assets[0];
-    await run(() => api.capture.receipt(asset.uri, asset.mimeType ?? 'image/jpeg'));
+    await run(async () => api.capture.receipt(await shrinkPhoto(photo.assets[0]), 'image/jpeg'));
   };
 
   // Scanning the same product twice means two packages: one line with double quantity.
@@ -339,7 +334,6 @@ function DraftCard({
   onRemove: () => void;
   onChange: (patch: Partial<ReviewDraft>) => void;
 }) {
-  const days = daysUntil(item.expires_on);
   return (
     <Card style={styles.draft}>
       <View style={styles.draftTop}>
@@ -361,34 +355,11 @@ function DraftCard({
         onChange={(location) => onChange({ location, estimateOnSave: !item.dateEdited })}
       />
 
-      <View style={styles.expiry}>
-        <Icon name="calendar" size={18} />
-        <View style={styles.flex}>
-          <ThemedText type="caption" themeColor="textSecondary">
-            Caduca
-          </ThemedText>
-          <ThemedText type="bodyStrong">
-            {item.estimateOnSave
-              ? `Se calcula para ${LOCATION_LABELS[item.location].toLowerCase()} al guardar`
-              : `${formatShortDate(item.expires_on)} · ${relativeDays(days)}`}
-          </ThemedText>
-        </View>
-        <IconButton
-          icon="minus"
-          filled
-          size={36}
-          disabled={days <= 0}
-          accessibilityLabel="Un día antes"
-          onPress={() => onChange({ expires_on: shiftIsoDate(item.expires_on, -1), dateEdited: true, estimateOnSave: false })}
-        />
-        <IconButton
-          icon="plus"
-          filled
-          size={36}
-          accessibilityLabel="Un día después"
-          onPress={() => onChange({ expires_on: shiftIsoDate(item.expires_on, 1), dateEdited: true, estimateOnSave: false })}
-        />
-      </View>
+      <ExpiryField
+        expiresOn={item.expires_on}
+        estimateFor={item.estimateOnSave ? item.location : null}
+        onChange={(expires_on) => onChange({ expires_on, dateEdited: true, estimateOnSave: false })}
+      />
     </Card>
   );
 }
@@ -404,6 +375,31 @@ const styles = StyleSheet.create({
   dictation: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   draft: { gap: Spacing.three, flex: 1 },
   draftTop: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
-  expiry: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   save: { marginTop: Spacing.three },
 });
+
+// Phone photos run 5-15 MB; the AI service takes about 5 MB per image and reads a receipt fine at this size.
+const RECEIPT_MAX_SIDE = 2000;
+
+/** The photo as a JPEG no longer than RECEIPT_MAX_SIDE on its long side. */
+async function shrinkPhoto(asset: ImagePicker.ImagePickerAsset): Promise<string> {
+  const refs: { release: () => void }[] = [];
+  try {
+    const loading = ImageManipulator.manipulate(asset.uri);
+    refs.push(loading);
+    // The decoded size, not the picker's: that one can be missing on web or ignore the EXIF rotation.
+    let image = await loading.renderAsync();
+    refs.push(image);
+    if (Math.max(image.width, image.height) > RECEIPT_MAX_SIDE) {
+      const resizing = ImageManipulator.manipulate(image);
+      refs.push(resizing);
+      // One side only, so the aspect ratio is kept.
+      resizing.resize(image.width >= image.height ? { width: RECEIPT_MAX_SIDE } : { height: RECEIPT_MAX_SIDE });
+      image = await resizing.renderAsync();
+      refs.push(image);
+    }
+    return (await image.saveAsync({ compress: 0.8, format: SaveFormat.JPEG })).uri;
+  } finally {
+    refs.forEach((ref) => ref.release());
+  }
+}
