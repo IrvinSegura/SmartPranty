@@ -31,3 +31,13 @@ def get_db() -> Iterator[Session]:
         yield db
     finally:
         db.close()
+
+
+def release_connection(db: Session) -> None:
+    """Gives the pooled connection back before a slow call to an outside service (Claude, Open Food Facts).
+
+    Loaded rows are detached with their columns, so they stay readable; without this the request would sit
+    "idle in transaction" on a pooled connection for as long as the other service takes.
+    """
+    db.expunge_all()
+    db.rollback()

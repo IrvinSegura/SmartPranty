@@ -1,6 +1,7 @@
 """Turns free text, dictation or a receipt photo into structured pantry lines using Claude."""
 
 import base64
+import time
 from datetime import date
 
 import anthropic
@@ -10,6 +11,12 @@ from app.modules.catalog.models import CatalogItem, StorageLocation
 from app.modules.catalog.service import find_match
 from app.modules.pantry.expiry import estimate_expiry
 from app.modules.pantry.models import CaptureSource
+
+# Statuses the API answers before generating anything (saturated, overloaded, down): free to try once more.
+RETRYABLE_STATUSES = {408, 409, 429}
+RETRY_DELAY_SECONDS = 2.0
+# Only a quick error is retried: one capture then holds a worker for one timeout plus a few seconds, not two.
+RETRY_MAX_ELAPSED_SECONDS = 10.0
 
 SYSTEM_PROMPT = """Eres el asistente de captura de una app de despensa para hogares en México.
 Recibes lo que una persona compró (texto dictado o la foto de un ticket de supermercado) y devuelves
@@ -31,7 +38,13 @@ Catálogo (nombre: sinónimos):
 
 
 class CaptureError(Exception):
-    pass
+    def __init__(self, message: str, *, billed: bool, retryable: bool = False) -> None:
+        super().__init__(message)
+        # False only when the API answered with an error status: that call cost nothing. A timeout or a dropped
+        # connection may come after the tokens were generated (and billed), so it counts.
+        self.billed = billed
+        # Worth one more try right away (see _is_retryable).
+        self.retryable = retryable
 
 
 class CaptureParser:
@@ -65,7 +78,18 @@ class CaptureParser:
         return build_drafts(extraction, catalog, CaptureSource.RECEIPT, today)
 
     def _extract(self, content: list[dict], catalog: list[CatalogItem]) -> Extraction:
+        """One retry for a quick error status, none for a timeout (it may already be billed; SDK retries are off)."""
+        try:
+            return self._extract_once(content, catalog)
+        except CaptureError as exc:
+            if not exc.retryable:
+                raise
+        time.sleep(RETRY_DELAY_SECONDS)
+        return self._extract_once(content, catalog)
+
+    def _extract_once(self, content: list[dict], catalog: list[CatalogItem]) -> Extraction:
         catalog_text = "\n".join(f"- {c.name}: {', '.join(c.synonyms)}" for c in catalog)
+        started = time.monotonic()
         try:
             response = self._client.beta.messages.parse(
                 model=self._model,
@@ -80,16 +104,40 @@ class CaptureParser:
                 messages=[{"role": "user", "content": content}],
                 output_format=Extraction,
             )
-        except anthropic.RateLimitError as exc:
-            raise CaptureError("El servicio está saturado, intenta de nuevo en un momento.") from exc
         except anthropic.APIStatusError as exc:
-            raise CaptureError(f"Error del servicio de IA ({exc.status_code}).") from exc
+            message = (
+                "El servicio está saturado, intenta de nuevo en un momento."
+                if isinstance(exc, anthropic.RateLimitError)
+                else f"Error del servicio de IA ({exc.status_code})."
+            )
+            retryable = _is_retryable(exc, time.monotonic() - started)
+            raise CaptureError(message, billed=False, retryable=retryable) from exc
         except anthropic.APIConnectionError as exc:
-            raise CaptureError("No se pudo conectar con el servicio de IA.") from exc
+            raise CaptureError("No se pudo conectar con el servicio de IA.", billed=True) from exc
+        except anthropic.APIResponseValidationError as exc:
+            # An answer came back (billed) in a shape the SDK did not expect.
+            raise CaptureError("Respuesta inesperada del servicio de IA.", billed=True) from exc
 
         if response.stop_reason == "refusal" or response.parsed_output is None:
-            raise CaptureError("No se pudo interpretar la captura. Intenta con otra foto o con texto.")
+            raise CaptureError("No se pudo interpretar la captura. Intenta con otra foto o con texto.", billed=True)
         return response.parsed_output
+
+
+def _is_retryable(exc: anthropic.APIStatusError, elapsed: float) -> bool:
+    """A quick, temporary error whose retry-after, if any, is within our own short wait.
+
+    A 429 is shared by every household on the account, so it is retried only when the API says it can be soon.
+    """
+    status = exc.status_code
+    if elapsed > RETRY_MAX_ELAPSED_SECONDS or not (status in RETRYABLE_STATUSES or status >= 500):
+        return False
+    retry_after = exc.response.headers.get("retry-after")
+    if retry_after is None:
+        return status != 429
+    try:
+        return float(retry_after) <= RETRY_DELAY_SECONDS
+    except ValueError:
+        return False  # an HTTP date: a long wait
 
 
 def build_drafts(
