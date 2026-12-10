@@ -1,8 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { OfflineBanner } from '@/components/offline-banner';
+import { PantryItemSheet } from '@/components/pantry-item-sheet';
 import { ThemedText } from '@/components/themed-text';
 import {
   Badge,
@@ -22,6 +24,7 @@ import {
   listStyles,
 } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { chunk, useLayout } from '@/hooks/use-layout';
 import { api } from '@/lib/api';
 import {
@@ -34,9 +37,16 @@ import {
   URGENCY_TONE,
   urgencyLabel,
 } from '@/lib/format';
-import { applyPantryOps, enqueue, isOffline, readCached, saveCached, useOutbox } from '@/lib/offline';
+import { applyPantryOps, countFromToday, enqueue, isOffline, pendingIds, readCached, saveCached, useOutbox } from '@/lib/offline';
 import { useSignedInSession } from '@/lib/session';
-import { LOCATION_LABELS, type PantryItem, type PantryStats, type StorageLocation, type Urgency } from '@/lib/types';
+import {
+  LOCATION_LABELS,
+  type PantryItem,
+  type PantryItemUpdate,
+  type PantryStats,
+  type StorageLocation,
+  type Urgency,
+} from '@/lib/types';
 
 type StatusFilter = 'expired' | 'soon' | 'ok';
 type Pending = { item: PantryItem; kind: 'used' | 'discarded'; timer: ReturnType<typeof setTimeout> };
@@ -45,6 +55,9 @@ const LOCATIONS: StorageLocation[] = ['fridge', 'freezer', 'pantry'];
 const UNDO_WINDOW_MS = 4500;
 
 const statusOf = (u: Urgency): StatusFilter => (u === 'expired' ? 'expired' : u === 'ok' ? 'ok' : 'soon');
+// Versioned: copies saved by older versions lack the expiry rules the offline changes need (shelf_life_days).
+const PANTRY_CACHE = 'pantry.v2';
+
 const byDaysLeft = (a: PantryItem, b: PantryItem) => a.days_left - b.days_left;
 
 export default function PantryScreen() {
@@ -64,6 +77,8 @@ export default function PantryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [snack, setSnack] = useState<{ message: string; id: string } | null>(null);
   const [stats, setStats] = useState<PantryStats | null>(null);
+  // A copy taken when the sheet opens: a reload meanwhile does not reset what the user is typing.
+  const [editingItem, setEditingItem] = useState<PantryItem | null>(null);
   const pending = useRef(new Map<string, Pending>());
   const snackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -79,13 +94,13 @@ export default function PantryScreen() {
     try {
       // Load everything once and filter on the device: instant filter switches and accurate counts.
       const all = await api.pantry.list();
-      void saveCached(householdId, 'pantry', all);
+      void saveCached(householdId, PANTRY_CACHE, all);
       setItems(all.filter((i) => !pending.current.has(i.id)));
       setCachedAt(null);
     } catch (e) {
-      const cached = isOffline(e) ? await readCached<PantryItem[]>(householdId, 'pantry') : null;
+      const cached = isOffline(e) ? await readCached<PantryItem[]>(householdId, PANTRY_CACHE) : null;
       if (cached) {
-        setItems(cached.data.filter((i) => !pending.current.has(i.id)));
+        setItems(countFromToday(cached.data).filter((i) => !pending.current.has(i.id)));
         setCachedAt(cached.savedAt);
       } else {
         setError(errorMessage(e, 'No se pudo cargar la despensa'));
@@ -108,6 +123,22 @@ export default function PantryScreen() {
     [householdId],
   );
 
+  const commitAll = useCallback(() => {
+    for (const id of [...pending.current.keys()]) void commit(id);
+  }, [commit]);
+
+  // The system may kill the app once it is in the background, and a change still waiting for its undo timer
+  // would be lost: confirm it as soon as the user leaves the app. The undo offer goes with it.
+  // 'inactive' counts too: closing the app from the iOS app switcher never reaches 'background'.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' || !pending.current.size) return;
+      commitAll();
+      setSnack(null);
+    });
+    return () => subscription.remove();
+  }, [commitAll]);
+
   // Queued changes reached the server: show the real pantry and this month's numbers.
   const syncedVersion = outbox.syncedVersion;
   const firstSync = useRef(syncedVersion);
@@ -115,16 +146,16 @@ export default function PantryScreen() {
     if (syncedVersion !== firstSync.current) load();
   }, [syncedVersion, load]);
 
-  // What is loaded, minus what the user used or threw away while offline (not sent yet).
+  // What is loaded, with the changes still waiting to be sent: used or thrown away, and edits.
   const items = applyPantryOps(loadedItems, outbox.ops);
+  const unsyncedIds = pendingIds(outbox.ops);
 
   useFocusEffect(
     useCallback(() => {
       load();
-      const queue = pending.current;
       // Leaving the tab confirms anything still inside its undo window.
-      return () => [...queue.keys()].forEach((id) => commit(id));
-    }, [load, commit]),
+      return commitAll;
+    }, [load, commitAll]),
   );
 
   const consume = (item: PantryItem, kind: 'used' | 'discarded') => {
@@ -134,6 +165,12 @@ export default function PantryScreen() {
     if (snackTimer.current) clearTimeout(snackTimer.current);
     setSnack({ id: item.id, message: `${capitalize(item.display_name)}: ${kind === 'used' ? 'marcado como usado' : 'desechado'}` });
     snackTimer.current = setTimeout(() => setSnack(null), UNDO_WINDOW_MS);
+  };
+
+  // Through the outbox like a consume: shown at once, sent now or once there is a connection.
+  const updateItem = (item: PantryItem, changes: PantryItemUpdate) => {
+    setEditingItem(null);
+    void enqueue(householdId, { kind: 'pantry.update', itemId: item.id, changes });
   };
 
   const undo = () => {
@@ -265,7 +302,7 @@ export default function PantryScreen() {
             <GridRow columns={columns}>
               {row.map((item) => (
                 <View key={item.id} style={styles.cell}>
-                  <PantryRow item={item} onConsume={consume} />
+                  <PantryRow item={item} unsynced={unsyncedIds.has(item.id)} onEdit={setEditingItem} onConsume={consume} />
                 </View>
               ))}
             </GridRow>
@@ -274,6 +311,7 @@ export default function PantryScreen() {
       )}
 
       <Snackbar message={snack?.message ?? null} actionLabel="Deshacer" onAction={undo} />
+      <PantryItemSheet item={editingItem} onClose={() => setEditingItem(null)} onSave={updateItem} />
     </Screen>
   );
 }
@@ -320,22 +358,44 @@ function MonthCard({ stats }: { stats: PantryStats }) {
   );
 }
 
-function PantryRow({ item, onConsume }: { item: PantryItem; onConsume: (item: PantryItem, kind: 'used' | 'discarded') => void }) {
+function PantryRow({
+  item,
+  unsynced,
+  onEdit,
+  onConsume,
+}: {
+  item: PantryItem;
+  unsynced: boolean;
+  onEdit: (item: PantryItem) => void;
+  onConsume: (item: PantryItem, kind: 'used' | 'discarded') => void;
+}) {
+  const theme = useTheme();
   const tone = URGENCY_TONE[item.urgency];
+  const expiry = urgencyLabel(item.urgency, item.days_left);
+  const amount = formatQuantity(item.quantity, item.unit);
   return (
     <Card style={styles.row}>
-      <IconTile icon={LOCATION_ICON[item.location]} tone={item.urgency === 'ok' ? 'neutral' : tone} />
-      <View style={styles.rowBody}>
-        <ThemedText type="bodyStrong" numberOfLines={1}>
-          {capitalize(item.display_name)}
-        </ThemedText>
-        <View style={styles.rowMeta}>
-          <Badge label={urgencyLabel(item.urgency, item.days_left)} tone={tone} />
-          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1} style={styles.flexShrink}>
-            {formatQuantity(item.quantity, item.unit)} · {LOCATION_LABELS[item.location]}
+      {/* The name opens the editor; the buttons stay siblings (a button inside a button is invalid on the web). */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${capitalize(item.display_name)}, ${expiry}, ${amount}${unsynced ? ', sin sincronizar' : ''}`}
+        accessibilityHint="Abre la edición del producto"
+        onPress={() => onEdit(item)}
+        style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}>
+        <IconTile icon={LOCATION_ICON[item.location]} tone={item.urgency === 'ok' ? 'neutral' : tone} />
+        <View style={styles.rowBody}>
+          <ThemedText type="bodyStrong" numberOfLines={1}>
+            {capitalize(item.display_name)}
           </ThemedText>
+          <View style={styles.rowMeta}>
+            <Badge label={expiry} tone={tone} />
+            <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1} style={styles.flexShrink}>
+              {amount} · {LOCATION_LABELS[item.location]}
+            </ThemedText>
+            {unsynced ? <Icon name="offline" size={13} color={theme.textTertiary} /> : null}
+          </View>
         </View>
-      </View>
+      </Pressable>
       <IconButton
         icon="check"
         tone="success"
@@ -353,6 +413,8 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', gap: Spacing.two, marginBottom: Spacing.one },
   month: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 4, paddingVertical: 12, paddingHorizontal: 14 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 4, minWidth: 0 },
+  pressed: { opacity: 0.6 },
   rowBody: { flex: 1, gap: 4 },
   rowMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flexShrink: { flexShrink: 1 },
