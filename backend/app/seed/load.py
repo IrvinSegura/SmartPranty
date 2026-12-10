@@ -1,6 +1,7 @@
 """Idempotent seed: `python -m app.seed.load`. Safe to run after every migration."""
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import select
@@ -44,7 +45,7 @@ def load_recipes(db: Session, catalog: dict[str, CatalogItem]) -> None:
         recipe.ingredients = [
             RecipeIngredient(
                 catalog_item=catalog[name],
-                quantity=qty,
+                quantity=Decimal(str(qty)),  # JSON gives floats; str() keeps 0.1 exact
                 unit=unit,
                 optional=bool(rest and rest[0]),
             )

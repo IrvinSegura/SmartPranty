@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -27,6 +28,16 @@ class SuggestionRead(BaseModel):
     rescues: list[str]
 
 
+class RecipeIngredientRead(BaseModel):
+    catalog_item_id: uuid.UUID
+    name: str
+    quantity: Decimal
+    unit: str
+    optional: bool
+    # For this household today: in the pantry (about to expire or not), an always-at-home staple, or missing.
+    status: matcher.IngredientStatus
+
+
 class RecipeRead(BaseModel):
     id: uuid.UUID
     title: str
@@ -34,7 +45,25 @@ class RecipeRead(BaseModel):
     servings: int
     tags: list[str]
     steps: list[str]
-    ingredients: list[str]
+    ingredients: list[RecipeIngredientRead]
+
+
+def _trim_trailing_zeros(quantity: Decimal) -> Decimal:
+    """ "0.500" -> "0.5" and "200.000" -> "200": the column keeps three decimals, and normalize() alone gives "2E+2"."""
+    return Decimal(f"{quantity.normalize():f}")
+
+
+def _staple_ids(db: Session) -> set[uuid.UUID]:
+    """Salt, oil, garlic: every kitchen has them, so they never count as missing."""
+    return set(db.scalars(select(CatalogItem.id).where(CatalogItem.is_staple)))
+
+
+def _load_stock(db: Session, household_id: uuid.UUID, today: date) -> list[matcher.StockEntry]:
+    return [
+        matcher.StockEntry(i.catalog_item_id, i.expires_on)
+        for i in pantry_service.list_active(db, household_id, today)
+        if i.catalog_item_id is not None
+    ]
 
 
 def _candidates(recipes: list[Recipe]) -> list[matcher.RecipeCandidate]:
@@ -65,16 +94,11 @@ def suggestions(
     today: date = Depends(local_today),
     db: Session = Depends(get_db),
 ):
-    stock = [
-        matcher.StockEntry(i.catalog_item_id, i.expires_on)
-        for i in pantry_service.list_active(db, household_id, today)
-        if i.catalog_item_id is not None
-    ]
-    staple_ids = set(db.scalars(select(CatalogItem.id).where(CatalogItem.is_staple)))
+    staple_ids = _staple_ids(db)
     recipes = list(db.scalars(select(Recipe)))
     return matcher.suggest(
         _candidates(recipes),
-        stock,
+        _load_stock(db, household_id, today),
         staple_ids,
         today,
         max_missing=max_missing,
@@ -83,11 +107,23 @@ def suggestions(
     )
 
 
-@router.get("/recipes/{recipe_id}", response_model=RecipeRead)
-def get_recipe(recipe_id: uuid.UUID, db: Session = Depends(get_db)):
+@router.get(
+    "/households/{household_id}/recipes/{recipe_id}",
+    response_model=RecipeRead,
+    dependencies=[Depends(current_membership)],
+)
+def get_recipe(
+    household_id: uuid.UUID,
+    recipe_id: uuid.UUID,
+    today: date = Depends(local_today),
+    db: Session = Depends(get_db),
+):
+    """The whole recipe, with what this household already has for it."""
     recipe = db.get(Recipe, recipe_id)
     if recipe is None:
-        raise HTTPException(status_code=404, detail="Recipe not found")
+        raise HTTPException(status_code=404, detail="No encontramos esa receta.")
+    soonest = matcher.soonest_expiry(_load_stock(db, household_id, today), today)
+    staple_ids = _staple_ids(db)
     return RecipeRead(
         id=recipe.id,
         title=recipe.title,
@@ -95,5 +131,16 @@ def get_recipe(recipe_id: uuid.UUID, db: Session = Depends(get_db)):
         servings=recipe.servings,
         tags=recipe.tags,
         steps=recipe.steps,
-        ingredients=[f"{i.quantity:g} {i.unit} {i.catalog_item.name}" for i in recipe.ingredients],
+        ingredients=[
+            RecipeIngredientRead(
+                catalog_item_id=i.catalog_item_id,
+                name=i.catalog_item.name,
+                quantity=_trim_trailing_zeros(i.quantity),
+                unit=i.unit,
+                optional=i.optional,
+                status=matcher.ingredient_status(i.catalog_item_id, soonest, staple_ids, today),
+            )
+            # Required first, then optional; by name, since the rows keep no order of their own.
+            for i in sorted(recipe.ingredients, key=lambda i: (i.optional, i.catalog_item.name))
+        ],
     )

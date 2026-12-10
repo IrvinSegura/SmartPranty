@@ -3,6 +3,7 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,31 @@ def _rescue_weight(days_left: int) -> float:
     return RESCUE_WEIGHTS.get(days_left, 0.0)
 
 
+IngredientStatus = Literal["rescue", "have", "staple", "missing"]
+
+
+def soonest_expiry(stock: list[StockEntry], today: date) -> dict[uuid.UUID, date]:
+    """Soonest usable expiry per ingredient: if there are two packs of chicken, the older one drives urgency.
+
+    Expired food is left out: it counts as missing, as on the recipe card and the shopping list.
+    """
+    soonest: dict[uuid.UUID, date] = {}
+    for entry in stock:
+        current = soonest.get(entry.catalog_item_id)
+        if entry.expires_on >= today and (current is None or entry.expires_on < current):
+            soonest[entry.catalog_item_id] = entry.expires_on
+    return soonest
+
+
+def ingredient_status(
+    catalog_item_id: uuid.UUID, soonest: dict[uuid.UUID, date], staple_ids: set[uuid.UUID], today: date
+) -> IngredientStatus:
+    """In the pantry (and about to expire, or not), a staple every kitchen has, or missing."""
+    if catalog_item_id in soonest:
+        return "rescue" if _rescue_weight((soonest[catalog_item_id] - today).days) > 0 else "have"
+    return "staple" if catalog_item_id in staple_ids else "missing"
+
+
 def suggest(
     recipes: list[RecipeCandidate],
     stock: list[StockEntry],
@@ -59,12 +85,7 @@ def suggest(
     required_tags: set[str] | None = None,
     limit: int = 10,
 ) -> list[Suggestion]:
-    # Soonest expiry per ingredient: if there are two packs of chicken, the older one drives urgency.
-    soonest: dict[uuid.UUID, date] = {}
-    for entry in stock:
-        current = soonest.get(entry.catalog_item_id)
-        if entry.expires_on >= today and (current is None or entry.expires_on < current):
-            soonest[entry.catalog_item_id] = entry.expires_on
+    soonest = soonest_expiry(stock, today)
 
     suggestions = []
     for recipe in recipes:
@@ -76,16 +97,15 @@ def suggest(
         s = Suggestion(recipe.recipe_id, recipe.title, recipe.prep_minutes, score=0.0)
         rescue_score = 0.0
         for ing in recipe.ingredients:
-            if ing.catalog_item_id in soonest:
-                s.have.append(ing.name)
-                weight = _rescue_weight((soonest[ing.catalog_item_id] - today).days)
-                if weight > 0:
-                    s.rescues.append(ing.name)
-                    rescue_score += weight
-            elif ing.catalog_item_id in staple_ids:
-                s.have.append(ing.name)
-            elif not ing.optional:
-                s.missing.append(ing.name)
+            status = ingredient_status(ing.catalog_item_id, soonest, staple_ids, today)
+            if status == "missing":
+                if not ing.optional:
+                    s.missing.append(ing.name)
+                continue
+            s.have.append(ing.name)
+            if status == "rescue":
+                s.rescues.append(ing.name)
+                rescue_score += _rescue_weight((soonest[ing.catalog_item_id] - today).days)
 
         if len(s.missing) > max_missing:
             continue
