@@ -30,6 +30,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
+      # Each AI capture is a paid Claude call; same defaults as backend/app/core/config.py.
+      CAPTURE_MAX_PER_USER_PER_DAY: ${CAPTURE_MAX_PER_USER_PER_DAY:-40}
+      CAPTURE_MAX_PER_HOUSEHOLD_PER_DAY: ${CAPTURE_MAX_PER_HOUSEHOLD_PER_DAY:-100}
+      CAPTURE_MAX_IN_FLIGHT: ${CAPTURE_MAX_IN_FLIGHT:-12}
+      CAPTURE_MAX_IN_FLIGHT_PER_USER: ${CAPTURE_MAX_IN_FLIGHT_PER_USER:-2}
+      CAPTURE_MAX_IN_FLIGHT_PER_IP: ${CAPTURE_MAX_IN_FLIGHT_PER_IP:-6}
       OPEN_FOOD_FACTS_USER_AGENT: ${OPEN_FOOD_FACTS_USER_AGENT:-SmartPantry/0.4 (self-hosted)}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
       # Safe only because the API publishes no port: every request reaches it through Caddy.
