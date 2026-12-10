@@ -82,7 +82,7 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
   <tr>
     <td width="33%"><img src="docs/screenshots/pantry.png" alt="Despensa: filtros por refrigerador, congelador y alacena, ahorro del mes y los productos que requieren atención primero"></td>
     <td width="33%"><img src="docs/screenshots/capture.png" alt="Agregar: foto del ticket con IA, escanear códigos de barras, subir imagen del ticket y dictar o escribir"></td>
-    <td width="33%"><img src="docs/screenshots/recipes.png" alt="Qué cocino hoy: recetas ordenadas por lo que rescatan, cuántos ingredientes tienes y qué te falta"></td>
+    <td width="33%"><img src="docs/screenshots/recipes.png" alt="Qué cocino hoy: recetas ordenadas por lo que rescatan, cuántos ingredientes tienes, qué te falta y el botón Ver receta"></td>
   </tr>
   <tr>
     <td align="center"><b>Despensa</b>: lo que caduca primero, arriba</td>
@@ -90,7 +90,7 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
     <td align="center"><b>¿Qué cocino hoy?</b> con lo que está por caducar</td>
   </tr>
   <tr>
-    <td width="33%"><img src="docs/screenshots/meal-plan.png" alt="Menú de la semana: un día por receta, los ingredientes que rescata y los que faltan, con opción de cambiar la receta"></td>
+    <td width="33%"><img src="docs/screenshots/meal-plan.png" alt="Menú de la semana: un día por receta, los ingredientes que rescata y los que faltan, con opción de ver o cambiar la receta"></td>
     <td width="33%"><img src="docs/screenshots/shopping.png" alt="Compras: artículos por comprar, uno agregado desde una receta, y la leche ya en el carrito"></td>
     <td width="33%"><img src="docs/screenshots/activity.png" alt="Actividad del hogar: quién agregó, usó, desechó o marcó qué"></td>
   </tr>
@@ -98,6 +98,17 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
     <td align="center"><b>Menú de la semana</b>: sin repetir y sin contar dos veces</td>
     <td align="center"><b>Compras</b>: compartida y con su origen</td>
     <td align="center"><b>Actividad</b>: quién hizo qué en casa</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/pantry-edit.png" alt="Editar producto: nombre, cuánto queda, unidad y lugar; al pasar la espinaca al congelador la caducidad se estima en 90 días" width="300"></td>
+    <td width="50%" align="center"><img src="docs/screenshots/recipe-detail.png" alt="La receta de sincronizadas: cada ingrediente marcado como en tu despensa, por caducar o te falta, el botón para agregar el faltante y los pasos" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Editar producto</b>: al cambiarlo de lugar, la fecha se recalcula</td>
+    <td align="center"><b>La receta completa</b>: cada ingrediente contra tu despensa</td>
   </tr>
 </table>
 
@@ -112,7 +123,7 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
 
 <img src="docs/screenshots/desktop-recipes.png" alt="Las recetas sugeridas en el navegador, en tres columnas">
 
-<sub><b>Recetas en pantalla ancha</b>: cada tarjeta dice qué rescata, qué falta y agrega los faltantes a la lista con un clic.</sub>
+<sub><b>Recetas en pantalla ancha</b>: cada tarjeta dice qué rescata y qué falta, agrega los faltantes a la lista con un clic y abre la receta completa.</sub>
 
 <table>
   <tr>
@@ -134,13 +145,14 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
 - **La caducidad se estima según dónde se guarda.** Cada ingrediente del catálogo tiene días de vida en refrigerador, congelador y alacena; mover el pollo del refri al congelador recalcula su fecha.
 - **Lo urgente primero.** La despensa separa lo que "requiere atención" (caduca hoy o en los próximos días) de lo que está en buen estado, con filtros por lugar y contadores de caducados, por caducar y frescos.
 - **Usar o tirar, con un toque.** Marcar algo como usado o desechado alimenta las estadísticas del mes.
+- **Corregir sin borrar.** Al tocar un producto se abre su ficha para cambiar el nombre, cuánto queda, la unidad, el lugar o la caducidad; si solo cambias el lugar, la fecha se recalcula sola. Funciona también sin conexión.
 - **"Este mes rescataste $220".** Lo que se usa con 3 días o menos de vida (o ya caducado) cuenta como rescatado y lo que se tira como desperdiciado, valuado con un precio de referencia por unidad.
 - **Cantidades realistas.** Lo contable va por piezas; lo demás puede ir por nivel (lleno, a la mitad, poco), porque nadie pesa el queso.
 - **Un recordatorio al día, no un aviso por producto.** La app programa notificaciones locales para los próximos 7 días, solo los días que hay algo por caducar, a la hora que elijas. Al tocarla se abren las recetas.
 
 ### Captura de la compra
 
-- **Foto del ticket con IA.** Claude lee el ticket (incluidas las abreviaturas del súper) y devuelve borradores con producto, cantidad y unidad.
+- **Foto del ticket con IA.** Claude lee el ticket (incluidas las abreviaturas del súper) y devuelve borradores con producto, cantidad y unidad. La foto se reduce en el teléfono antes de subirla, y también se puede subir desde el navegador.
 - **Dictar o escribir.** "Compré un kilo de jitomate, dos litros de leche y bolillos": el reconocimiento de voz corre en el teléfono en español de México, y solo el texto llega al servidor.
 - **Códigos de barras uno tras otro.** El escáner continuo usa primero la memoria del hogar y luego Open Food Facts; un código desconocido se pregunta una sola vez.
 - **Nada se guarda sin revisar.** Todo lo capturado llega a una pantalla de revisión rápida donde se ajusta el lugar y la caducidad antes de guardar.
@@ -149,12 +161,14 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
 
 - **¿Qué cocino hoy?** Recetas mexicanas curadas, ordenadas por cuánto rescatan de lo que caduca en 0 a 3 días, cuántos ingredientes faltan (máximo 2) y qué tan rápidas son. Sal, aceite y ajo se dan por hechos.
 - **Menú de 7 días que simula la despensa.** Cada día elige la receta que rescata más de lo que caduca para ese día y descuenta lo que usó (con conversión de unidades), así el día siguiente no cuenta dos veces la misma comida. No repite recetas en 3 días y se puede cambiar la receta de cualquier día.
+- **La receta completa.** "Ver receta" (también desde cualquier día del menú) muestra porciones, pasos y cada ingrediente contra tu despensa: por caducar, en tu despensa, siempre en casa o te falta.
 - **Faltantes a la lista.** Un botón agrega solo lo que falta y no está ya en la lista de compras.
 
 ### Lista de compras
 
 - **Compartida por todo el hogar**, con el origen de cada artículo (manual, básico, receta o menú).
 - **Marcar conforme se toma** y, al terminar, pasar lo comprado a la despensa con su caducidad calculada.
+- **Lo escrito a mano también se reconoce.** Un artículo como "leche" se vincula al ingrediente del catálogo (solo por nombre o sinónimo exacto), así llega al refrigerador con la vida útil de la leche; "leche de almendra" no se confunde con leche.
 - **Aviso cuando alguien más la cambia.** Una tarea en segundo plano revisa cada ~15 minutos y notifica cuando otra persona agregó algo a la lista.
 
 ### Hogar compartido
@@ -165,7 +179,7 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
 
 ### Sin conexión
 
-- **Leer desde caché, escribir a una bandeja de salida.** La despensa y la lista se guardan en el dispositivo y se muestran con un aviso "Sin conexión". Los cambios se envían en orden al volver la señal y el servidor siempre gana si algo cambió mientras tanto.
+- **Leer desde caché, escribir a una bandeja de salida.** La despensa y la lista se guardan en el dispositivo y se muestran con un aviso "Sin conexión". Los cambios (usar, desechar o editar un producto; marcar o agregar a la lista) se ven al instante, se envían en orden al volver la señal y el servidor siempre gana si algo cambió mientras tanto.
 - **La sesión también se guarda**, así la app abre con la cuenta iniciada aunque no haya internet.
 
 ## Stack tecnológico
@@ -173,13 +187,13 @@ propone recetas y un menú de la semana que usan primero lo que está por echars
 | Capa | Tecnología |
 | --- | --- |
 | App móvil y web | Expo 58, React Native 0.88, React 19, TypeScript 6, Expo Router |
-| Funciones nativas | expo-camera (códigos de barras), expo-speech-recognition (dictado), expo-notifications, expo-background-task, expo-secure-store |
+| Funciones nativas | expo-camera (códigos de barras), expo-speech-recognition (dictado), expo-image-manipulator (reduce la foto del ticket), expo-notifications, expo-background-task, expo-secure-store |
 | API | Python 3.12+, FastAPI, Pydantic |
 | Datos | PostgreSQL 17, SQLAlchemy 2, Alembic |
 | IA | API de Claude (`anthropic` SDK, salidas estructuradas) para tickets y texto dictado |
 | Productos | Open Food Facts para códigos de barras |
 | Despliegue | Docker Compose con Caddy (HTTPS automático) y EAS Build para Android |
-| Calidad | pytest, `tsc`, ESLint, `alembic check` y GitHub Actions |
+| Calidad | pytest, Jest (`jest-expo`), `tsc`, ESLint, `alembic check` y GitHub Actions |
 
 ## Inicio rápido
 
@@ -272,26 +286,27 @@ flowchart LR
 ## Seguridad
 
 - **Sesiones con token opaco, no JWT.** Solo se guarda su SHA-256 y cerrar sesión borra la fila, así surte efecto al momento. Las contraseñas usan scrypt de la librería estándar. En el teléfono el token vive en el Keychain/Keystore (`expo-secure-store`).
-- **Sin fugas entre hogares.** Las rutas de un hogar, y los artículos por id, responden **404** a quien no es miembro, así no se pueden sondear ids de otros hogares.
-- **Límite de intentos de inicio de sesión.** 5 fallos por correo e IP, o 20 por IP, en 15 minutos responden `429` con `Retry-After`; el registro permite 10 cuentas por IP por hora. Cada intento se guarda antes de revisar la contraseña (también cuentan las peticiones en paralelo) y vive en la base, así el límite sobrevive reinicios y varios workers.
+- **Sin fugas entre hogares.** Las rutas de un hogar, y los artículos por id, responden **404** a quien no es miembro, así no se pueden sondear ids de otros hogares. Incluso el catálogo y el detalle de una receta piden sesión.
+- **Límite de intentos de inicio de sesión.** 5 fallos por correo e IP, 20 por IP o 50 por correo desde cualquier IP, en 15 minutos, responden `429` con `Retry-After`; el registro permite 10 cuentas por IP por hora y canjear códigos de invitación, 10 intentos por persona y 30 por IP cada 15 minutos. Cada intento se guarda antes de revisar la contraseña (también cuentan las peticiones en paralelo) y vive en la base, así el límite sobrevive reinicios y varios workers.
+- **La IA tiene tope.** Cada captura es una llamada pagada: hay un máximo por persona y por hogar al día, y de capturas corriendo a la vez (en total, por persona y por IP). Si el servicio de IA rechaza la llamada con un error, no cuenta contra el límite diario.
 - **Invitaciones que se pueden revocar.** Crear un código nuevo cancela el anterior, y también quitar a un miembro. El último miembro no puede salir, así los datos nunca quedan huérfanos.
 - **Producción no arranca con valores de desarrollo.** Con `ENVIRONMENT=production` la API se niega a arrancar con `CORS_ORIGINS=["*"]` o la contraseña de base de desarrollo, y oculta `/docs`.
 - **Solo Caddy publica puertos.** La API y PostgreSQL solo se alcanzan dentro de la red de Compose, por eso la API puede confiar en `X-Forwarded-For` para el límite de intentos.
 
 ## API
 
-Todas las rutas, salvo `/auth/register`, `/auth/login`, `/catalog/*`, `GET /recipes/{id}` y `/health`, necesitan
+Todas las rutas, salvo `/auth/register`, `/auth/login` y `/health`, necesitan
 `Authorization: Bearer <token>`.
 
 | Pantalla | Endpoints |
 |---|---|
 | Inicio de sesión | `POST /auth/register` · `POST /auth/login` (ambos devuelven `{token, user}`) · `POST /auth/logout` · `GET /auth/me` |
 | Hogar | `GET /households` · `POST /households` · `GET /households/{id}/members` · `DELETE /households/{id}/members/{member_id}` · `POST /households/{id}/invitations` · `POST /invitations/accept` |
-| Despensa | `GET /households/{id}/pantry?location=fridge` · `PATCH /pantry/{id}` · `POST /pantry/{id}/consume` |
+| Despensa | `GET /households/{id}/pantry?location=fridge` · `PATCH /pantry/{id}` (nombre, cantidad, unidad, ubicación, caducidad; 409 si ya se usó) · `POST /pantry/{id}/consume` |
 | Captura | `POST /households/{id}/capture/text` · `POST /households/{id}/capture/receipt` · `POST /households/{id}/pantry` · `GET /catalog/search?q=` |
 | Código de barras | `GET /households/{id}/barcodes/{code}` (404 = desconocido; se vuelve a llamar con `?name=` cuando la persona dice qué es) |
 | Estadísticas | `GET /households/{id}/pantry/stats?month=YYYY-MM` (rescatado y desechado del mes, con valor estimado en MXN) |
-| Qué cocinar | `GET /households/{id}/recipes/suggestions?max_prep_minutes=20` · `GET /recipes/{id}` |
+| Qué cocinar | `GET /households/{id}/recipes/suggestions?max_prep_minutes=20` · `GET /households/{id}/recipes/{recipe_id}` (ingredientes contra la despensa) |
 | Lista de compras | `GET/POST /households/{id}/shopping-list` · `POST .../from-recipe/{recipe_id}` · `PATCH /shopping-list/{id}` · `POST .../checkout` |
 | Actividad | `GET /households/{id}/activity?limit=&before=&after=` (con `unread_count`) · `POST /households/{id}/activity/seen` |
 | Menú semanal | `GET/POST/DELETE /households/{id}/meal-plan` · `POST .../meal-plan/days/{day}/swap` · `POST .../meal-plan/shopping-list` |
@@ -301,19 +316,26 @@ Todas las rutas, salvo `/auth/register`, `/auth/login`, `/catalog/*`, `GET /reci
 
 ```bash
 cd backend
-pytest                              # 83 pruebas: unitarias y de flujo de la API
+pytest                              # unitarias y de flujo de la API
+
+cd mobile
+npm test                            # Jest: la cola sin conexión y los cambios pendientes
 ```
 
-Corren contra SQLite en memoria y un cliente falso de Claude, así no necesitan red ni llave de API. Cubren el flujo
-completo de la API, autenticación y límite de intentos, aislamiento entre hogares, caducidad, el ranking de recetas,
-el menú semanal, códigos de barras, estadísticas, actividad y la configuración de producción.
+Las del backend corren contra SQLite en memoria y un cliente falso de Claude, así no necesitan red ni llave de API.
+Cubren el flujo completo de la API, autenticación y límite de intentos, aislamiento entre hogares, caducidad, el
+ranking de recetas, el menú semanal, códigos de barras, estadísticas, actividad y la configuración de producción.
+
+Las de la app usan `jest-expo` con un servidor falso y el almacenamiento del teléfono en memoria. Cubren el orden de
+envío, qué fallos se reintentan y cuáles se descartan, la fecha del día en que se hizo cada cambio, lo que se guarda
+entre sesiones y cómo se ven los cambios pendientes (incluida la fecha estimada al mover un producto sin conexión).
 
 El CI (`.github/workflows/ci.yml`) corre en cada push a `main` y en cada pull request:
 
 | Trabajo | Qué revisa |
 | --- | --- |
 | Backend | pytest, migraciones desde un PostgreSQL vacío, `alembic check` (modelos y migraciones deben coincidir) y la carga de semilla dos veces |
-| Mobile | `tsc --noEmit` y `expo lint` |
+| Mobile | `tsc --noEmit`, `expo lint` y Jest |
 | API image | Construye la imagen Docker de la API |
 
 ## Despliegue
@@ -331,6 +353,10 @@ curl https://api.pantry.example.com/health   # {"status":"ok","database":"ok"}
 
 Caddy obtiene el certificado HTTPS por su cuenta. El contenedor de la API aplica migraciones y semilla cada vez que
 arranca (`RUN_MIGRATIONS=0` lo salta). `/health` responde `503` cuando la base no contesta.
+
+Cada captura con IA es una llamada pagada: `CAPTURE_MAX_PER_USER_PER_DAY` y `CAPTURE_MAX_PER_HOUSEHOLD_PER_DAY` la
+limitan por día, y `CAPTURE_MAX_IN_FLIGHT*` cuántas corren a la vez (en total, por usuario y por IP). Todos se
+cuentan en la base, así que valen para el servicio completo sin importar cuántos procesos tenga `WEB_CONCURRENCY`.
 
 ### App Android (EAS Build)
 
@@ -381,15 +407,7 @@ smart-pantry/
     └── src/
         ├── app/                # 5 pestañas: despensa, agregar, cocinar, compras, hogar
         ├── components/         # UI, pestañas (menú lateral en pantallas anchas), menú, actividad
-        ├── hooks/              # tema y breakpoints (1 a 3 columnas según el ancho)
+        ├── hooks/              # tema, breakpoints (1 a 3 columnas según el ancho) y botón atrás del navegador
         └── lib/                # cliente de la API, tipos, sesión, caché offline y bandeja de salida
 ```
 
-## Roadmap
-
-- [x] **MVP**: despensa, captura por texto, voz y ticket, avisos de caducidad, recetas de rescate y lista de compras.
-- [x] **Cuentas y hogares**: correo y contraseña, códigos de invitación y pestaña Hogar.
-- [x] **Recordatorio diario** con notificaciones locales a las 8, 9, 13 o 20 h, solo los días con algo por caducar.
-- [x] **Dictado en el dispositivo** en español de México, con el micrófono del teclado como respaldo en Expo Go.
-- [x] **Códigos de barras y estadísticas**: escáner continuo, memoria del hogar, Open Food Facts y "rescataste $X este mes".
-- [x] **Actividad, menú semanal, modo sin conexión y producción**: historial compartido, menú de 7 días, despensa y lista sin señal, diseño para laptop, Docker + HTTPS, builds con EAS y CI.
