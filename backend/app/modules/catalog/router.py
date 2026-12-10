@@ -1,14 +1,15 @@
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.modules.auth.dependencies import get_current_user
 from app.modules.catalog import service
 from app.modules.catalog.models import StorageLocation
 
-router = APIRouter(prefix="/catalog", tags=["catalog"])
+router = APIRouter(prefix="/catalog", tags=["catalog"], dependencies=[Depends(get_current_user)])
 
 
 class CatalogItemRead(BaseModel):
@@ -22,5 +23,5 @@ class CatalogItemRead(BaseModel):
 
 
 @router.get("/search", response_model=list[CatalogItemRead])
-def search_catalog(q: str, db: Session = Depends(get_db)):
+def search_catalog(q: str = Query(max_length=60), db: Session = Depends(get_db)):
     return service.search(db, q)

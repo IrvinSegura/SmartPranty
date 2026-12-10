@@ -1,5 +1,6 @@
 """Accounts, device sessions and sign-in / sign-up throttling."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
@@ -59,6 +60,8 @@ def test_routes_require_a_session(client):
     assert client.get("/households").status_code == 401
     assert client.post("/households", json={"name": "Home"}).status_code == 401
     assert client.get(f"/households/{household}/pantry").status_code == 401
+    assert client.get("/catalog/search", params={"q": "leche"}).status_code == 401
+    assert client.get(f"/households/{household}/recipes/{uuid.uuid4()}").status_code == 401
     bad = {"Authorization": "Bearer not-a-real-token"}
     assert client.get(f"/households/{household}/pantry", headers=bad).status_code == 401
 

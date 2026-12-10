@@ -1,5 +1,6 @@
 """Household sharing, and the rule that nobody can touch another household's data."""
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import update
@@ -39,7 +40,7 @@ def test_other_households_are_invisible(client):
     beto = sign_up_headers(client, name="Beto")
     household = create_household(client, ana)
     own = create_household(client, beto)
-    chicken = client.get("/catalog/search", params={"q": "pechuga"}).json()[0]
+    chicken = client.get("/catalog/search", params={"q": "pechuga"}, headers=ana).json()[0]
     item = client.post(
         f"/households/{household}/pantry",
         json=[{"display_name": "pechuga", "catalog_item_id": chicken["id"], "quantity": 1, "unit": "kg", "location": "fridge"}],
@@ -56,6 +57,7 @@ def test_other_households_are_invisible(client):
         ("get", f"/households/{household}/pantry/digest"),
         ("get", f"/households/{household}/pantry/digests"),
         ("get", f"/households/{household}/recipes/suggestions"),
+        ("get", f"/households/{household}/recipes/{uuid.uuid4()}"),
         ("get", f"/households/{household}/shopping-list"),
         ("post", f"/households/{household}/shopping-list/checkout"),
         ("post", f"/households/{household}/invitations"),
