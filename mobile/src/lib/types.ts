@@ -17,7 +17,14 @@ export type PantryItem = {
   source: CaptureSource;
   urgency: Urgency;
   days_left: number;
+  /** The server's rules behind `urgency` and a move's new date; the app applies them to changes made offline. */
+  soon_threshold_days: number;
+  /** Days it keeps in each place, counted from the day it is moved there. */
+  shelf_life_days: Record<StorageLocation, number>;
 };
+
+/** What the edit sheet can change (PATCH /pantry/{id}). Without `expires_on`, a new location re-estimates it. */
+export type PantryItemUpdate = Partial<Pick<PantryItem, 'display_name' | 'quantity' | 'unit' | 'location' | 'expires_on'>>;
 
 export type DraftItem = {
   display_name: string;
@@ -59,6 +66,27 @@ export type RecipeSuggestion = {
   have: string[];
   missing: string[];
   rescues: string[];
+};
+
+/** In the pantry (rescue: about to expire), an always-at-home staple, or still to buy. */
+export type IngredientStatus = 'rescue' | 'have' | 'staple' | 'missing';
+
+/** GET /households/{id}/recipes/{recipe_id}: the whole recipe, against this household's pantry today. */
+export type RecipeDetail = {
+  id: string;
+  title: string;
+  prep_minutes: number;
+  servings: number;
+  tags: string[];
+  steps: string[];
+  ingredients: {
+    catalog_item_id: string;
+    name: string;
+    quantity: string;
+    unit: string;
+    optional: boolean;
+    status: IngredientStatus;
+  }[];
 };
 
 export type ShoppingItem = {
