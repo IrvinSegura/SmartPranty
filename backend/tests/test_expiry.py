@@ -1,4 +1,8 @@
-from datetime import date
+import json
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
 
 from app.modules.catalog.models import CatalogItem, StorageLocation
 from app.modules.pantry.expiry import Urgency, estimate_expiry, urgency
@@ -25,3 +29,13 @@ def test_urgency_buckets():
     assert urgency(TODAY, TODAY, 3) == Urgency.TODAY
     assert urgency(date(2026, 11, 24), TODAY, 3) == Urgency.SOON
     assert urgency(date(2026, 11, 25), TODAY, 3) == Urgency.OK
+
+
+# Shared with the app (mobile/src/lib/format.test.ts), which labels dates changed offline with the same rule.
+URGENCY_CASES = json.loads((Path(__file__).parent / "urgency-cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", URGENCY_CASES, ids=lambda c: f"{c['days_left']}d-threshold{c['soon_threshold_days']}")
+def test_urgency_matches_the_cases_shared_with_the_app(case):
+    expires_on = TODAY + timedelta(days=case["days_left"])
+    assert urgency(expires_on, TODAY, case["soon_threshold_days"]) == Urgency(case["urgency"])
