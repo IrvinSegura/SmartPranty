@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import { api, ApiError } from './api';
-import { todayIso } from './format';
-import type { PantryItem, ShoppingItem } from './types';
+import { daysUntil, estimatedExpiry, todayIso, urgencyFor } from './format';
+import type { PantryItem, PantryItemUpdate, ShoppingItem } from './types';
 
 /**
  * Offline mode for the two lists people use away from wifi: the pantry and the shopping list.
@@ -49,6 +49,7 @@ type Base = { opId: string; householdId: string; /** The phone's day when it hap
 export type PendingOp = Base &
   (
     | { kind: 'pantry.consume'; itemId: string; consume: 'used' | 'discarded' }
+    | { kind: 'pantry.update'; itemId: string; changes: PantryItemUpdate }
     | { kind: 'shopping.add'; item: ShoppingItem }
     | { kind: 'shopping.check'; itemId: string; checked: boolean }
     | { kind: 'shopping.checkout' }
@@ -119,6 +120,9 @@ async function send(op: PendingOp): Promise<'done' | 'rejected' | 'retry'> {
       case 'pantry.consume':
         await api.pantry.consume(op.itemId, op.consume, day);
         break;
+      case 'pantry.update':
+        await api.pantry.update(op.itemId, op.changes, day);
+        break;
       case 'shopping.add':
         await api.shopping.add(op.item.display_name, op.item.id, op.householdId, day);
         break;
@@ -178,6 +182,11 @@ export function flush(): Promise<void> {
   return flushing;
 }
 
+/** The outbox outside React (screens use the hooks below). */
+export function readOutboxState(): OutboxState {
+  return state;
+}
+
 export function dismissRejected() {
   setState({ rejected: 0 });
 }
@@ -215,8 +224,27 @@ export function applyPantryOps(items: PantryItem[], ops: PendingOp[]): PantryIte
   let result = items;
   for (const op of ops) {
     if (op.kind === 'pantry.consume') result = result.filter((i) => i.id !== op.itemId);
+    else if (op.kind === 'pantry.update') result = result.map((i) => (i.id === op.itemId ? applyItemChanges(i, op) : i));
   }
   return result;
+}
+
+function applyItemChanges(item: PantryItem, { changes, localDate }: { changes: PantryItemUpdate; localDate: string }): PantryItem {
+  const edited = { ...item, ...changes };
+  // A move without a date (queued by an older version of the app): the server estimates it from the day of the change.
+  const moved = changes.location !== undefined && changes.location !== item.location;
+  const expiresOn = changes.expires_on ?? (moved ? estimatedExpiry(item, edited.location, localDate) : undefined);
+  return expiresOn ? withExpiry(edited, expiresOn) : edited;
+}
+
+/** A saved copy, counted from today: its `days_left` and `urgency` were right on the day it was saved. */
+export function countFromToday(items: PantryItem[]): PantryItem[] {
+  return items.map((item) => withExpiry(item, item.expires_on));
+}
+
+function withExpiry(item: PantryItem, expiresOn: string): PantryItem {
+  const days = daysUntil(expiresOn);
+  return { ...item, expires_on: expiresOn, days_left: days, urgency: urgencyFor(days, item.soon_threshold_days) };
 }
 
 export function applyShoppingOps(items: ShoppingItem[], ops: PendingOp[]): ShoppingItem[] {
