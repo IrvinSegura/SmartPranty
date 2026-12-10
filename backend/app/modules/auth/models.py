@@ -38,12 +38,16 @@ class AttemptKind(str, enum.Enum):
     # Not sign-in attempts, but throttled the same way (see auth/rate_limit.py); `email` then holds the subject key.
     INVITATION = "invitation"
     CAPTURE = "capture"
+    # An AI capture running right now (a row per capture, deleted when it ends), so every API process sees them all.
+    CAPTURE_RUNNING = "capture_running"
 
 
 class AuthAttempt(Base):
     """A sign-in or sign-up attempt, counted over a sliding window to slow down guessing (see auth/rate_limit.py).
 
     Login rows are written before the password is checked and deleted on success, so they count failures.
+    The same table holds the other throttled actions (see AttemptKind): for those `email` and `ip` hold subject keys
+    ("user:<id>", "household:<id>"), and a "capture_running" row lives only while that AI capture runs.
     """
 
     __tablename__ = "auth_attempts"

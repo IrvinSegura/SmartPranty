@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     # AI captures (text or receipt) per user and per household per day: each one is a paid Claude call.
     capture_max_per_user_per_day: int = 40
     capture_max_per_household_per_day: int = 100
+    # AI captures running at once in the whole service (all workers), and per user: each holds a thread while Claude works.
+    # Twice the per-address limit, so one address (several accounts on one network) never takes more than half.
+    capture_max_in_flight: int = 12
+    capture_max_in_flight_per_user: int = 2
+    # Per address too: several accounts from one place cannot take every slot. Shared wifi counts as one, and so do
+    # strangers behind a mobile carrier's shared address (CGNAT): high enough that they rarely meet it, half the total.
+    capture_max_in_flight_per_ip: int = 6
     # New accounts allowed per IP inside the window below.
     register_max_per_ip: int = 10
     register_window_minutes: int = 60
